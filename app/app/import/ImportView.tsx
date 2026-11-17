@@ -162,7 +162,18 @@ export function ImportView({ initialType, homeCurrency = "ZAR" }: { initialType:
         <div className="ink-card">
           <div className="ink-card-head"><span>Export your data</span></div>
           <div className="ink-card-body">
-            <p className="ink-hint">Download everything as CSV files that open in Excel, Google Sheets or any accounting tool. Your data is always yours.</p>
+            <div className="im-all">
+              <div>
+                <strong>Download all your data</strong>
+                <p className="ink-hint" style={{ margin: "4px 0 0" }}>
+                  One .zip with your clients, invoices and every line item, quotes, payments, outstanding
+                  balances, services and business details, as spreadsheet files plus one complete data file.
+                  Free on every plan, any time. Your data is always yours.
+                </p>
+              </div>
+              <a className="ink-btn ink-btn-primary" href="/app/export/all">Download everything</a>
+            </div>
+            <p className="ink-hint" style={{ margin: "18px 0 10px" }}>Or download one file at a time:</p>
             <div className="im-exports">
               <a className="ink-btn ink-btn-ghost" href="/app/export/clients">Clients</a>
               <a className="ink-btn ink-btn-ghost" href="/app/export/invoices">Invoices</a>
@@ -312,6 +323,8 @@ const css = `
 .ink-err { color: var(--electric3); font-size: 13px; margin: 12px 0 0; }
 .im-wrap { display: grid; gap: 20px; max-width: 860px; }
 .im-exports { display: flex; gap: 10px; flex-wrap: wrap; }
+.im-all { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px; border: 1px solid rgba(79,255,176,0.25); border-radius: 12px; background: rgba(79,255,176,0.04); }
+.im-all > div { flex: 1; min-width: 240px; }
 .im-income { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; gap: 18px; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .im-income-go { display: flex; gap: 10px; align-items: center; }
 .im-income-go select { background: var(--ink3); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 9px 11px; font-family: 'Syne', sans-serif; font-size: 13px; }

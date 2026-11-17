@@ -1,10 +1,13 @@
 // app/app/export/[kind]/route.ts
 // Downloads: /app/export/clients, /app/export/invoices, /app/export/quotes,
-// /app/export/payments. Logged-in only (middleware + requireTenant).
+// /app/export/payments, /app/export/income, and /app/export/all (everything in
+// one .zip). Logged-in only (middleware + requireTenant). Free on every plan.
 import { createClient } from "@/lib/supabase/server";
 import { requireTenant } from "@/lib/db/context";
 import { toCSV } from "@/lib/csv";
 import { displayStatus, balanceDue, curOf } from "@/lib/format";
+import { makeZip } from "@/lib/zip";
+import { buildExportFiles } from "@/lib/export-all";
 
 export const dynamic = "force-dynamic";
 
@@ -111,5 +114,30 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     ));
   }
 
+  if (kind === "all") {
+    const [t, c, inv, q, pay, prod] = await Promise.all([
+      supabase.from("tenants").select("*").eq("id", tenantId).maybeSingle(),
+      supabase.from("clients").select("*").eq("tenant_id", tenantId).order("name"),
+      supabase.from("invoices").select("*").eq("tenant_id", tenantId).order("issue_date", { ascending: true }),
+      supabase.from("quotes").select("*").eq("tenant_id", tenantId).order("issue_date", { ascending: true }),
+      supabase.from("payments").select("*").eq("tenant_id", tenantId).order("paid_on", { ascending: true }),
+      supabase.from("products").select("*").eq("tenant_id", tenantId).order("name"),
+    ]);
+    const failed = [t, c, inv, q, pay, prod].find((r) => r.error);
+    if (failed?.error) return new Response("Export failed: " + failed.error.message, { status: 500 });
+    const files = buildExportFiles({
+      tenant: t.data ?? {}, clients: c.data ?? [], invoices: inv.data ?? [], quotes: q.data ?? [],
+      payments: pay.data ?? [], products: prod.data ?? [], today: stamp,
+    });
+    return new Response(makeZip(files) as unknown as BodyInit, {
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="zarbill-export-${stamp}.zip"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
   return new Response("Unknown export", { status: 404 });
 }
+

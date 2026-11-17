@@ -4,7 +4,7 @@ export const metadata = { title: "Privacy Policy — Zarbill" };
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy Policy" updated="5 November 2026">
+    <LegalPage title="Privacy Policy" updated="17 November 2026">
       <p>
         This policy explains what information Zarbill collects, why, who it is shared with, and
         what rights you have over it. We follow the Protection of Personal Information Act (POPIA).
@@ -86,7 +86,7 @@ export default function Privacy() {
       <ul>
         <li>Ask what personal information we hold about you.</li>
         <li>Correct anything inaccurate. Most details are editable in Settings.</li>
-        <li>Export your records. Clients, invoices and payments can be downloaded as CSV at any time.</li>
+        <li>Take your data with you. Download all of it (clients, invoices, line items, quotes, payments, outstanding balances, services and business details) in one file at any time, free on every plan, from Import &amp; export or your Account page.</li>
         <li>Request deletion of your account and data.</li>
         <li>Object to processing, or lodge a complaint with the Information Regulator of South Africa.</li>
       </ul>

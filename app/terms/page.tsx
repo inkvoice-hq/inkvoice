@@ -4,7 +4,7 @@ export const metadata = { title: "Terms of Service — Zarbill" };
 
 export default function Terms() {
   return (
-    <LegalPage title="Terms of Service" updated="11 November 2026">
+    <LegalPage title="Terms of Service" updated="17 November 2026">
       <p>
         These terms govern your use of Zarbill, invoicing software operated from Cape Town,
         South Africa. By creating an account you agree to them.
@@ -56,9 +56,22 @@ export default function Terms() {
         the database level. See our <a href="/privacy">Privacy Policy</a> for detail.
       </p>
       <p>
-        You may export your invoices as PDFs, and your clients, invoices and payments as CSV
-        files, at any time. If you close your account, contact us and we will delete your data
-        on request.
+        <strong>You can take your data with you at any time.</strong> From Import &amp; export
+        or your Account page, one click downloads everything in a single file: your clients,
+        invoices and every line item, quotes, payments (including fees and amounts received),
+        outstanding balances, saved services and business details. The download contains
+        spreadsheet files that open in Excel or Google Sheets, plus one complete data file for
+        moving to another system. Invoices can also be saved as PDFs one by one.
+      </p>
+      <p>
+        Exporting is free on every plan, including the free plan and after a paid plan is
+        cancelled. We will never hold your data back or charge you to take it with you. If you
+        can no longer sign in, email us from your account&apos;s email address and we will send
+        you a full export.
+      </p>
+      <p>
+        If you want to close your account, download your data first, then email us and we will
+        delete it as set out in our <a href="/privacy">Privacy Policy</a>.
       </p>
 
       <h2>5. Acceptable use</h2>

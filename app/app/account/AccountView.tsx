@@ -90,9 +90,13 @@ export function AccountView({ email, bizName, plan, since }: {
             <div className="ink-card-head"><span>Your data</span></div>
             <div className="ink-card-body ac-session">
               <p className="ink-hint" style={{ margin: 0 }}>
-                Download your clients, invoices, quotes and payments as CSV, or import from another tool.
+                Your data is yours. Download everything in one go (clients, invoices, quotes, payments
+                and balances) on any plan, or import from another tool.
               </p>
-              <Link href="/app/import" className="ink-btn ink-btn-ghost">Import &amp; export</Link>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <a href="/app/export/all" className="ink-btn ink-btn-primary">Download everything</a>
+                <Link href="/app/import" className="ink-btn ink-btn-ghost">Import &amp; export</Link>
+              </div>
             </div>
           </div>
 

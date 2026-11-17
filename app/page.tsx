@@ -199,7 +199,7 @@ export default async function Landing() {
                 <li>Recurring invoices and automatic reminders</li>
                 <li>Pay now links and part-payment tracking</li>
                 <li>Income report for your tax practitioner</li>
-                <li>PDF and CSV export</li>
+                <li>Download all your data in one click, any time</li>
               </ul>
               <Link href="/login?mode=signup" className="lp-btn-ghost lp-btn-block">Create free account</Link>
             </div>
@@ -232,6 +232,8 @@ export default async function Landing() {
             Export your clients and invoices from Wave, Zoho, FreshBooks, QuickBooks or a spreadsheet as
             CSV, and import them in a couple of minutes. Already made an invoice with our{" "}
             <Link href="/free-invoice-generator">free generator</Link>? Save it to an account and it comes with you.
+            And if Zarbill ever stops suiting you, download everything (clients, invoices, payments and
+            balances) in one click, on any plan. Your data is yours.
           </p>
         </section>
 

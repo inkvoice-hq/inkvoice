@@ -4,7 +4,7 @@ export const metadata = { title: "Refund & Cancellation Policy — Zarbill" };
 
 export default function RefundPolicy() {
   return (
-    <LegalPage title="Refund & Cancellation Policy" updated="11 November 2026">
+    <LegalPage title="Refund & Cancellation Policy" updated="17 November 2026">
       <p>
         This policy explains how subscription payments, cancellations and refunds work
         for Zarbill. It forms part of our <a href="/terms">Terms of Service</a>.
@@ -33,7 +33,7 @@ export default function RefundPolicy() {
       <ul>
         <li>Cancellation takes effect at the end of your current paid month.</li>
         <li>You keep full access until that date.</li>
-        <li>After that, your account moves to the free plan. Your data is not deleted, and you can keep creating invoices and quotes.</li>
+        <li>After that, your account moves to the free plan. Your data is not deleted, you can keep creating invoices and quotes, and you can download all of your data at any time.</li>
         <li>There are no cancellation fees and no minimum contract period.</li>
       </ul>
 
