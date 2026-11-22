@@ -18,7 +18,7 @@ export default async function InsightsPage() {
   const [{ data: tenant }, { data: inv }, { data: pays }, { data: clients }] = await Promise.all([
     supabase.from("tenants").select("currency, plan").eq("id", tenantId).maybeSingle(),
     supabase.from("invoices").select(COLS).eq("tenant_id", tenantId),
-    supabase.from("payments").select("invoice_id, amount, home_amount, fee, paid_on").eq("tenant_id", tenantId),
+    supabase.from("payments").select("invoice_id, amount, home_amount, fee, paid_on, source, method").eq("tenant_id", tenantId),
     supabase.from("clients").select("id, name").eq("tenant_id", tenantId),
   ]);
   const home = tenant?.currency || "ZAR";
@@ -31,6 +31,10 @@ export default async function InsightsPage() {
   const maxBucket = Math.max(1, fc.overdue.amount, ...fc.buckets.map((b) => b.amount));
   const yearStart = today.slice(0, 4) + "-01-01";
   const fx = fxSummary((pays ?? []) as PaymentRow[], invoices, home, yearStart);
+  // Providers with enough money through them to compare fairly.
+  const comparable = fx.byProvider.filter((p) => p.costPct !== null && p.count >= 2);
+  const worst = comparable.length > 1 ? comparable.reduce((a, b) => (b.costPct! > a.costPct! ? b : a)) : null;
+  const cheapest = comparable.length > 1 ? comparable.reduce((a, b) => (b.costPct! < a.costPct! ? b : a)) : null;
 
   const profiles = clientProfiles(invoices);
   const outstandingBy = new Map<string, number>();
@@ -152,6 +156,47 @@ export default async function InsightsPage() {
               ) : (
                 <p className="in-sub">When you record a payment on a foreign-currency invoice, enter what landed in your account and any fees. It shows up here.</p>
               )}
+
+              {fx.byProvider.length > 0 && (
+                <div className="in-prov">
+                  <h3 className="in-h3">What each provider costs you</h3>
+                  <p className="in-sub">
+                    The difference between what you invoiced and what actually landed in your account, per payment
+                    provider. It includes the fees and, on foreign payments, the exchange rate you got compared with the
+                    rate on the invoice.
+                  </p>
+                  <div className="in-card in-tbl-wrap">
+                    <table className="in-tbl">
+                      <thead><tr><th>Provider</th><th className="r">Payments</th><th className="r">Landed</th><th className="r">Fees</th><th className="r">Rate difference</th><th className="r">Total cost</th><th className="r">% of invoiced</th></tr></thead>
+                      <tbody>
+                        {fx.byProvider.map((p) => (
+                          <tr key={p.provider} className={p === worst && fx.byProvider.length > 1 && p.cost > 0 ? "worst" : ""}>
+                            <td>{p.provider}</td>
+                            <td className="r mono">{p.count}</td>
+                            <td className="r mono">{money(p.received, home)}</td>
+                            <td className="r mono">{money(p.fees, home)}</td>
+                            <td className={"r mono " + (p.gainLoss < 0 ? "neg" : p.gainLoss > 0 ? "pos" : "")}>{p.gainLoss === 0 ? "—" : (p.gainLoss > 0 ? "+" : "") + money(p.gainLoss, home)}</td>
+                            <td className="r mono"><strong>{money(p.cost, home)}</strong></td>
+                            <td className="r mono">{p.costPct === null ? "—" : p.costPct.toFixed(1) + "%"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {cheapest && worst && cheapest !== worst && worst.costPct !== null && cheapest.costPct !== null && worst.costPct > cheapest.costPct && (
+                    <p className="in-tip">
+                      {worst.provider} cost you {worst.costPct.toFixed(1)}% of what you invoiced, against {cheapest.costPct.toFixed(1)}% for {cheapest.provider}.
+                      {" "}Moving {worst.provider}&apos;s {money(worst.gross - worst.gainLoss, home)} to {cheapest.provider} would have saved about{" "}
+                      <strong>{money(((worst.costPct - cheapest.costPct) / 100) * (worst.gross - worst.gainLoss), home)}</strong>.
+                    </p>
+                  )}
+                  <p className="in-fine">
+                    Need this for tax? The <Link href="/app/tax-pack" className="in-link">Tax pack</Link> has it per period, ready for your accountant.
+                    {" "}Payments matched from a statement use that statement&apos;s provider. For payments you record by hand, choose the
+                    provider under &ldquo;Paid via&rdquo;. Amounts still marked as estimates use the invoice rate until you enter what landed.
+                  </p>
+                </div>
+              )}
               </>)}
               <p className="in-fine">
                 Exchange rates: <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a>, updated daily.
@@ -229,6 +274,11 @@ const css = `
 .in-stat-v { font-family: 'Instrument Serif', serif; font-size: 28px; margin: 8px 0 6px; }
 .in-stat-v.ok { color: var(--electric); } .in-stat-v.bad { color: var(--electric3); }
 .in-stat-n { font-size: 11px; color: var(--muted2); line-height: 1.5; }
+.in-prov { margin-top: 28px; }
+.in-h3 { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
+.in-tbl tr.worst td:first-child { color: var(--electric3); font-weight: 600; }
+.in-tip { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: rgba(79,255,176,0.07); border: 1px solid rgba(79,255,176,0.2); font-size: 13px; line-height: 1.6; color: var(--text); }
+.in-tip strong { color: var(--electric); }
 @media (max-width: 760px) {
   .ink-page { padding: 20px 16px; }
   .in-bars { grid-template-columns: 1fr 1fr; }

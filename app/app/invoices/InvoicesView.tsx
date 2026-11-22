@@ -18,7 +18,7 @@ type TenantLite = {
 
 const STATUSES = ["draft", "unpaid", "paid"];
 const RECURRING = ["", "weekly", "monthly", "quarterly", "annually"];
-const PAY_METHODS = ["Bank transfer", "Card / online", "Cash", "PayPal", "Other"];
+const PAY_METHODS = ["Bank transfer", "Payoneer", "Wise", "PayPal", "Grey", "Card / online", "Cash", "Other"];
 type Tab = "all" | "draft" | "unpaid" | "partial" | "paid" | "overdue";
 
 function shortDate(d: string | null): string {
@@ -607,7 +607,7 @@ export function InvoicesView({
                   </div>
                   <div className="ink-fgrid">
                     <div className="ink-fg">
-                      <label>Method</label>
+                      <label>Paid via</label>
                       <select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
                         {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
                       </select>

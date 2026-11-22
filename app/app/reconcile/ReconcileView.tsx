@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { money, CURRENCY_SYMBOLS } from "@/lib/format";
 import { unwrap } from "@/lib/result";
@@ -10,6 +10,13 @@ import {
 } from "@/lib/statements";
 import { allocate, confidence, type OpenInvoice, type Candidate } from "@/lib/reconcile";
 import { prepareMatches, applyMatches, type Prepared } from "@/lib/db/reconcile";
+import { closeInboxItem, newInboxAddress } from "@/lib/db/inbox";
+
+export type InboxItem = {
+  id: string; received_at: string; filename: string | null; source: string | null; status: string;
+  line_count: number | null; match_count: number | null; error: string | null;
+};
+type InboxStatement = { id: string; filename: string; source: string; lines: StatementLine[] };
 
 type Row = {
   line: StatementLine; candidates: Candidate[]; duplicate: boolean;
@@ -31,7 +38,10 @@ function makeRow(r: Prepared["rows"][number], p: Prepared): Row {
   };
 }
 
-export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: string; openCount: number }) {
+export function ReconcileView({ homeCurrency, openCount, inbox = null, address = null, items = [], inboxMissing = false }: {
+  homeCurrency: string; openCount: number;
+  inbox?: InboxStatement | null; address?: string | null; items?: InboxItem[]; inboxMissing?: boolean;
+}) {
   const router = useRouter();
   const [source, setSource] = useState<SourceId>("auto");
   const [fileName, setFileName] = useState("");
@@ -48,10 +58,23 @@ export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: strin
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ created: number; duplicates: number; errors: string[] } | null>(null);
 
+  // A statement forwarded by email: skip the upload and go straight to the matches.
+  useEffect(() => {
+    if (!inbox) return;
+    let live = true;
+    setFileName(inbox.filename); setBusy(true);
+    prepareMatches(inbox.lines, inbox.source)
+      .then((r) => { if (!live) return; const p = unwrap(r); setPrep(p); setRows(p.rows.map((x) => makeRow(x, p))); })
+      .catch((e) => live && setErr(e?.message || "Couldn't load that statement."))
+      .finally(() => live && setBusy(false));
+    return () => { live = false; };
+  }, [inbox]);
+
   const invById = useMemo(() => new Map((prep?.invoices ?? []).map((i) => [i.id, i])), [prep]);
   const home = prep?.home || homeCurrency;
 
   function reset() {
+    if (inbox) { router.push("/app/reconcile"); return; }
     setSt(null); setPrep(null); setRows([]); setSkipped([]); setDone(null); setErr(null); setFileName("");
   }
 
@@ -105,7 +128,8 @@ export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: strin
   };
 
   async function record() {
-    if (!st || ticked.length === 0) return;
+    const recSource = st?.source ?? inbox?.source;
+    if (!recSource || ticked.length === 0) return;
     // Two lines can't both settle more than an invoice's balance.
     const per = new Map<string, number>();
     for (const r of ticked) per.set(r.invoiceId, (per.get(r.invoiceId) || 0) + (parseFloat(r.amount) || 0));
@@ -116,12 +140,13 @@ export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: strin
     if (!confirm(`Record ${ticked.length} payment${ticked.length === 1 ? "" : "s"}?`)) return;
     setBusy(true); setErr(null);
     try {
-      const res = unwrap(await applyMatches(st.source, ticked.map((r) => ({
+      const res = unwrap(await applyMatches(recSource, ticked.map((r) => ({
         invoiceId: r.invoiceId, amount: parseFloat(r.amount) || 0, fee: parseFloat(r.fee) || 0,
         home: parseFloat(r.home) || 0, estimated: r.estimated, date: r.line.date,
         sourceRef: r.line.sourceRef, payer: r.line.payer, reference: r.line.reference,
       }))));
       setDone(res);
+      if (inbox && res.created > 0) await closeInboxItem(inbox.id, "applied");
       router.refresh();
     } catch (e: any) { setErr(e?.message || "Couldn't record the payments."); }
     finally { setBusy(false); }
@@ -147,7 +172,16 @@ export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: strin
               <button className="ink-btn ink-btn-ghost" onClick={reset}>Match another statement</button>
             </div>
           </div>
+        ) : inbox && !prep ? (
+          <div className="rc-card">
+            <h2 className="rc-h">{inbox.filename}</h2>
+            <p className="rc-sub">{err ? "" : "Matching the payments from your forwarded statement..."}</p>
+            {err && <p className="ink-err">{err}</p>}
+            {err && <div className="rc-actions"><button className="ink-btn ink-btn-ghost" onClick={reset}>Back</button></div>}
+          </div>
         ) : !prep ? (
+          <>
+          {inboxMissing && <div className="rc-note">That forwarded statement has already been recorded or dismissed.</div>}
           <div className="rc-card">
             <h2 className="rc-h">Upload a statement</h2>
             <p className="rc-sub">
@@ -219,6 +253,8 @@ export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: strin
             )}
             {err && <p className="ink-err">{err}</p>}
           </div>
+          {address && <ForwardBox address={address} items={items} />}
+          </>
         ) : (
           <>
             <div className="rc-summary">
@@ -318,7 +354,68 @@ export function ReconcileView({ homeCurrency, openCount }: { homeCurrency: strin
   );
 }
 
+function ForwardBox({ address, items }: { address: string; items: InboxItem[] }) {
+  const router = useRouter();
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function copy() {
+    try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* select manually */ }
+  }
+  async function dismiss(id: string) { setBusy(true); await closeInboxItem(id, "dismissed"); router.refresh(); setBusy(false); }
+  async function rotate() {
+    if (!confirm("Get a new forwarding address? The current one will stop working.")) return;
+    setBusy(true); await newInboxAddress(); router.refresh(); setBusy(false);
+  }
+  const label = (s: string | null) => SOURCES.find((x) => x.id === s)?.label ?? "Statement";
+  return (
+    <div className="rc-card rc-fwd">
+      <h2 className="rc-h">Or just forward it</h2>
+      <p className="rc-sub">
+        Email your statement (CSV or PDF) to your private Zarbill address. We read it, find the matches and email you a
+        link to confirm them. Nothing is marked paid until you do. Tip: add it as a contact, or set your bank or Payoneer
+        to send monthly statements straight to it.
+      </p>
+      <div className="rc-addr">
+        <code>{address}</code>
+        <button className="ink-btn ink-btn-primary" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
+      </div>
+      <small className="rc-hint">Password-protected PDFs can&apos;t be read: save an unlocked copy first. Keep this address private.</small>
+      {items.length > 0 && (
+        <div className="rc-inbox">
+          {items.map((it) => (
+            <div key={it.id} className={"rc-in-row " + it.status}>
+              <div>
+                <strong>{it.filename && it.filename !== "-" ? it.filename : "Email"}</strong>
+                <span>{label(it.source)} · {new Date(it.received_at).toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}
+                  {it.status === "ready" ? ` · ${it.match_count ?? 0} of ${it.line_count ?? 0} matched` : ""}</span>
+                {it.status === "failed" && it.error && <em>{it.error}</em>}
+              </div>
+              <div className="rc-in-go">
+                {it.status === "ready" && <a className="ink-btn ink-btn-primary" href={`/app/reconcile?inbox=${it.id}`}>Review</a>}
+                <button className="ink-btn ink-btn-ghost" disabled={busy} onClick={() => dismiss(it.id)}>Dismiss</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <button className="rc-toggle" onClick={rotate} disabled={busy}>Get a new address</button>
+    </div>
+  );
+}
+
 const css = `
+.rc-note { padding: 10px 14px; border-radius: 10px; background: rgba(255,201,64,0.08); border: 1px solid rgba(255,201,64,0.25); color: var(--gold); font-size: 13px; margin-bottom: 14px; }
+.rc-fwd { margin-top: 18px; }
+.rc-addr { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+.rc-addr code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: 'JetBrains Mono', monospace; font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--ink3); border: 1px solid var(--border2); color: var(--electric); }
+.rc-inbox { margin-top: 16px; display: grid; gap: 8px; }
+.rc-in-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--ink3); }
+.rc-in-row > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-in-row strong { font-size: 13px; overflow-wrap: anywhere; }
+.rc-in-row span { font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+.rc-in-row em { font-size: 12px; color: var(--electric3); font-style: normal; }
+.rc-in-row.ready { border-color: rgba(79,255,176,0.3); }
+.rc-in-go { display: flex; gap: 8px; }
 .ink-topbar { position: sticky; top: 0; z-index: 40; background: rgba(10,10,13,0.85); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); padding: 0 32px; height: 60px; display: flex; align-items: center; }
 .ink-tb-title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
 .ink-page { padding: 32px; }

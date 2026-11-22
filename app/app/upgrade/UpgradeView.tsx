@@ -68,6 +68,9 @@ export function UpgradeView({
                   <li>Match payments from Wise, Payoneer, PayPal and bank statements</li>
                   <li>Invoices marked paid for you, after you confirm each match</li>
                   <li>Fees and exchange rates tracked: see what actually landed</li>
+                  <li>Forward statements by email instead of uploading them</li>
+                  <li>See what each provider (Payoneer, Wise, PayPal, bank) really costs you</li>
+                  <li>Tax pack: everything your accountant needs, in one download</li>
                   <li>200 drafted follow-up emails a month (5 on Free)</li>
                   <li>Everything in Free, including unlimited invoicing</li>
                 </ul>

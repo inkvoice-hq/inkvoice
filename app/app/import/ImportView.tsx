@@ -195,6 +195,10 @@ export function ImportView({ initialType, homeCurrency = "ZAR" }: { initialType:
                 <a className="ink-btn ink-btn-primary" href={`/app/export/income?from=${years[yearIdx].from}&to=${years[yearIdx].to}`}>Download</a>
               </div>
             </div>
+            <p className="ink-hint" style={{ margin: "12px 0 0" }}>
+              Need the full set for your accountant (summary, fees per provider, invoices with tax, a Xero import file)?
+              Use the <a href="/app/tax-pack" style={{ color: "var(--electric)" }}>Tax pack</a>.
+            </p>
           </div>
         </div>
 

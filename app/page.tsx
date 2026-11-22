@@ -213,6 +213,9 @@ export default async function Landing() {
                 <li><strong>Match payments</strong> from Wise, Payoneer, PayPal, FNB, Capitec and other bank statements</li>
                 <li><strong>Invoices marked paid for you</strong>, after you confirm each match</li>
                 <li><strong>Fees and exchange rates tracked</strong>: see exactly what landed in your account</li>
+                <li><strong>Forward statements by email</strong>: no downloading and uploading</li>
+                <li><strong>See which provider costs you most</strong>: Payoneer vs Wise vs PayPal vs your bank</li>
+                <li><strong>Tax pack</strong>: income, fees and invoices for your accountant in one download</li>
                 <li>200 drafted follow-up emails a month (5 on Free)</li>
                 <li>Everything in Free</li>
               </ul>
