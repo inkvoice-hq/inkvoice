@@ -54,6 +54,15 @@ export function displayStatus(status: string, dueDate: string | null, amountPaid
   return status;
 }
 
+/**
+ * Does the client have this invoice? True once it's emailed from Zarbill, marked
+ * as sent by the user, opened by the client (e.g. from a copied link), or already
+ * followed up by email. Overdue reminders only go out where this is true.
+ */
+export function wasSent(inv: { sent_at?: string | null; viewed_at?: string | null; last_reminder_at?: string | null }): boolean {
+  return !!inv.sent_at || !!inv.viewed_at || !!inv.last_reminder_at;
+}
+
 /** What is still owed on an invoice (never negative). */
 export function balanceDue(inv: { total: number | string; amount_paid?: number | string | null; status?: string }): number {
   if (inv.status === "paid") return 0;

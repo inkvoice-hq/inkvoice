@@ -251,7 +251,7 @@ export function ImportView({ initialType, homeCurrency = "ZAR" }: { initialType:
                     <label className="im-check">
                       <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />
                       <span>Send automatic payment reminders for imported unpaid invoices
-                        <small>Off by default, so clients aren&apos;t emailed about old invoices the moment you import.</small>
+                        <small>Tick this only if your clients already have these invoices. Off by default, so nobody is emailed about old invoices the moment you import.</small>
                       </span>
                     </label>
                   </div>

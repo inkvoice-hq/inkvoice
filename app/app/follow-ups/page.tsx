@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import { requireTenant } from "@/lib/db/context";
 import { createClient } from "@/lib/supabase/server";
-import { balanceDue, curOf, daysBetween, todayISO } from "@/lib/format";
+import { balanceDue, curOf, daysBetween, todayISO, wasSent } from "@/lib/format";
 import { aiDraftLimit } from "@/lib/plans";
 import { clientProfiles, profileFor, nextStep, type InvoiceRow } from "@/lib/insights";
 import { FollowUpsView, type FollowUpRow } from "./FollowUpsView";
@@ -41,7 +41,7 @@ export default async function FollowUpsPage() {
       return {
         id: i.id, number: i.number, client: c?.name || "—", hasEmail: !!c?.email,
         balance: balanceDue(i), currency: curOf(i, home), dueDate: i.due_date!,
-        overdueDays: daysBetween(i.due_date!, today), viewed: !!i.viewed_at, sentByZarbill: !!i.sent_at || !!i.last_reminder_at,
+        overdueDays: daysBetween(i.due_date!, today), viewed: !!i.viewed_at, sentByZarbill: wasSent(i),
         reminders: i.last_reminder_at ? i.reminders_sent || 0 : 0, partial: Number(i.amount_paid) > 0,
         payer: p.summary, payerLabel: p.label,
         step, lastPersonal: lastPersonal.get(i.id) ?? null,

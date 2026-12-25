@@ -6,6 +6,7 @@ import { money } from "@/lib/format";
 import { unwrap } from "@/lib/result";
 import { draftFollowUp, sendFollowUp, discardFollowUp } from "@/lib/db/followups";
 import { sendInvoiceEmail } from "@/lib/email/invoice";
+import { markInvoiceSent } from "@/lib/db/invoices";
 import type { NextStep } from "@/lib/insights";
 
 export type FollowUpRow = {
@@ -77,6 +78,14 @@ export function FollowUpsView({ rows, usage }: { rows: FollowUpRow[]; usage: { u
     } finally { setSendingId(null); }
   }
 
+  async function markSent(r: FollowUpRow) {
+    if (!confirm("Mark " + r.number + " as sent to " + r.client + "? Do this only if they already have it. Automatic reminders can start after this.")) return;
+    setSendingId(r.id);
+    try { unwrap(await markInvoiceSent(r.id)); router.refresh(); }
+    catch (e: any) { alert(e?.message || "Couldn't save that."); }
+    finally { setSendingId(null); }
+  }
+
   return (
     <>
       <style>{css}</style>
@@ -113,7 +122,7 @@ export function FollowUpsView({ rows, usage }: { rows: FollowUpRow[]; usage: { u
                   </div>
                   <div className="fu-facts">
                     <span>{r.overdueDays > 0 ? `${r.overdueDays} days overdue` : r.overdueDays === 0 ? "Due today" : `Due in ${-r.overdueDays} days`}</span>
-                    <span className={r.viewed ? "ok" : "warn"}>{r.sentByZarbill ? (r.viewed ? "Opened" : "Not opened") : "Not sent via Zarbill"}</span>
+                    <span className={r.viewed ? "ok" : "warn"}>{r.sentByZarbill ? (r.viewed ? "Opened" : "Not opened") : "Not marked as sent"}</span>
                     <span>{r.reminders} auto reminder{r.reminders === 1 ? "" : "s"}</span>
                     {r.partial && <span className="ok">Part paid</span>}
                     <span>{r.payer}</span>
@@ -128,6 +137,9 @@ export function FollowUpsView({ rows, usage }: { rows: FollowUpRow[]; usage: { u
                         </button>
                       : <button className="ink-btn ink-btn-primary" onClick={() => start(r)} disabled={!usage.enabled}>Draft with Claude</button>)
                     : <a className="fu-link" href="/app/clients">Add client email first</a>}
+                  {r.step.title === "Send the invoice" && (
+                    <button className="fu-link fu-mark" onClick={() => markSent(r)} disabled={sendingId === r.id}>Already sent? Mark as sent</button>
+                  )}
                 </div>
               </div>
             ))}
@@ -214,6 +226,7 @@ export function FollowUpsView({ rows, usage }: { rows: FollowUpRow[]; usage: { u
 }
 
 const css = `
+.fu-mark { background: none; border: 0; padding: 8px 0 0; font-family: 'Syne', sans-serif; cursor: pointer; display: block; }
 .ink-topbar { position: sticky; top: 0; z-index: 40; background: rgba(10,10,13,0.85); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); padding: 0 32px; height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ink-tb-title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
 .ink-page { padding: 32px; }

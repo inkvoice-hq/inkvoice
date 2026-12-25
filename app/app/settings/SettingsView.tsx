@@ -140,7 +140,8 @@ export function SettingsView({ tenant }: { tenant: Tenant }) {
                 <div className="ink-card-body">
                   <p className="ink-hint">
                     When an invoice passes its due date, Zarbill emails your client for you, so you never
-                    have to write the awkward &ldquo;just following up&rdquo; email yourself.
+                    have to write the awkward &ldquo;just following up&rdquo; email yourself. Reminders only go out
+                    for invoices you emailed from Zarbill, marked as sent, or that your client has opened.
                   </p>
                   <button type="button" className={"ink-switch-row" + (remOn ? " on" : "")} onClick={toggleReminders} disabled={remBusy}>
                     <span className="ink-switch"><span /></span>

@@ -3,7 +3,7 @@
 // Automatic payment reminders.
 //
 // Runs once a day (Vercel Cron -> /api/cron/reminders). For every invoice that
-// is unpaid and past its due date, it sends the next reminder in a 3-step
+// was sent (see wasSent in lib/format.ts), is unpaid and past its due date, it sends the next reminder in a 3-step
 // sequence that gets firmer each time:
 //
 //   1. 3 days overdue   -> friendly nudge
@@ -107,7 +107,7 @@ export function buildReminderEmail(opts: {
 }) {
   const { stage, inv, tenant, client, overdueDays } = opts;
   const payer = opts.payer ?? "new";
-  // Only invoices emailed through Zarbill have a link that can be "opened".
+  // Sent, but the online invoice hasn't been opened yet.
   const unopened = !!inv.sent_at && !inv.viewed_at;
   const cur = curOf(inv, tenant.currency);
   const biz = tenant.name || "Your supplier";
@@ -257,6 +257,8 @@ export async function runReminders({ dryRun = false } = {}): Promise<ReminderRes
     supabase.from("invoices").select(INVOICE_COLS)
       .in("status", ["unpaid", "overdue"])
       .is("disputed_at", null)
+      // Never chase a client for an invoice they may not have received.
+      .or("sent_at.not.is.null,viewed_at.not.is.null,last_reminder_at.not.is.null")
       .not("due_date", "is", null)
       .lt("due_date", today)
       .lt("reminders_sent", REMINDER_STAGES.length)

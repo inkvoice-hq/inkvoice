@@ -12,7 +12,7 @@
 //   clientReport    — income, speed and risk per client, plus things worth knowing
 //   nextStep        — the recommended collection action for one invoice
 // -----------------------------------------------------------------------------
-import { addInterval, balanceDue, daysBetween, round2, toHome } from "@/lib/format";
+import { addInterval, balanceDue, daysBetween, round2, toHome, wasSent } from "@/lib/format";
 
 export type InvoiceRow = {
   id: string; number: string; client_id: string | null; status: string;
@@ -358,12 +358,9 @@ export function nextStep(inv: InvoiceRow, profile: ClientProfile, today: string)
     return { priority: 5, tone: "friendly", title: "Disputed",
       detail: "Reminders are paused until you resolve it." + (inv.dispute_note ? " Note: " + inv.dispute_note : "") };
   }
-  // Has Zarbill actually emailed this invoice (or a reminder) to the client?
-  const emailed = !!inv.sent_at || !!inv.last_reminder_at;
-
-  if (!emailed && overdueDays > -7) {
+  if (!wasSent(inv) && overdueDays > -7) {
     return { priority: overdueDays > 0 ? 90 : 45, tone: "friendly", title: "Send the invoice",
-      detail: "It hasn't been emailed from Zarbill, so there's no record the client has it. Send it so reminders and tracking can kick in." };
+      detail: "It isn't marked as sent, so automatic reminders haven't started. Email it now, or mark it as sent if your client already has it." };
   }
   if (overdueDays <= 0) {
     return { priority: 10, tone: "friendly", title: "Nothing needed yet",
@@ -371,7 +368,7 @@ export function nextStep(inv: InvoiceRow, profile: ClientProfile, today: string)
   }
   if (!inv.viewed_at) {
     return { priority: 85, tone: "friendly", title: "Check they received it",
-      detail: `Overdue ${overdueDays} days and the invoice link hasn't been opened. The email may have gone to spam or the wrong address.` };
+      detail: `Overdue ${overdueDays} days and the online invoice hasn't been opened. The message may not have reached them.` };
   }
   if (partial) {
     return { priority: 70, tone: "friendly", title: "Thank them and ask for the rest",

@@ -8,7 +8,7 @@ import type { Invoice, InvoiceItem, Client, Product, InvoiceFormInput, Payment }
 import { listPayments, recordPayment, deletePayment, updatePaymentHome } from "@/lib/db/payments";
 import { createInvoice_, updateInvoice, deleteInvoice, markInvoicePaid, markInvoiceSent, setDisputed } from "@/lib/db/invoices";
 import { sendInvoiceEmail } from "@/lib/email/invoice";
-import { money, round2, todayISO, addDaysISO, displayStatus, balanceDue, curOf, CURRENCY_SYMBOLS } from "@/lib/format";
+import { money, round2, todayISO, addDaysISO, displayStatus, balanceDue, curOf, wasSent, CURRENCY_SYMBOLS } from "@/lib/format";
 
 import { waLink, waMessage, waNumber } from "@/lib/whatsapp";
 
@@ -62,7 +62,7 @@ export function InvoicesView({
     emptyForm(suggestedNumber, tenant?.payment_terms ?? 30, tenant?.default_tax_rate ?? 0, tenant?.invoice_notes ?? "")
   );
   const [busy, setBusy] = useState(false);
-  const [askSent, setAskSent] = useState<Invoice | null>(null);
+  const [askSent, setAskSent] = useState<{ inv: Invoice; via: "whatsapp" | "other" } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const clientName = (id: string | null) => clients.find((c) => c.id === id)?.name ?? "—";
@@ -187,11 +187,14 @@ export function InvoicesView({
     }));
   }
 
-  /** After WhatsApp opens: only the user knows whether they pressed send. */
+  /** Imported without reminders: these are never chased automatically. */
+  const neverChased = (inv: Invoice) => inv.reminders_sent >= 3 && !inv.last_reminder_at;
+
+  /** After WhatsApp opens, or from "Mark as sent": only the user knows whether the client has it. */
   async function confirmSent() {
     if (!askSent) return;
     setBusy(true);
-    try { unwrap(await markInvoiceSent(askSent.id)); setAskSent(null); router.refresh(); }
+    try { unwrap(await markInvoiceSent(askSent.inv.id)); setAskSent(null); router.refresh(); }
     catch (e: any) { alert(e?.message || "Couldn't save that. Please try again."); }
     finally { setBusy(false); }
   }
@@ -200,10 +203,12 @@ export function InvoicesView({
     const cancel = inv.scheduled_send_date ? " The email you scheduled for " + shortDate(inv.scheduled_send_date) + " will be cancelled, so they don't get it twice." : "";
     if (!email) return "Zarbill will count it as sent." + cancel + " There's no email address saved for this client, so Zarbill can't email them reminders.";
     if (tenant?.reminders_enabled === false) return "Zarbill will count it as sent." + cancel + " Automatic reminders are switched off in Settings.";
+    if (neverChased(inv)) return "Zarbill will count it as sent." + cancel + " Automatic reminders stay off for this one, because it was imported without them.";
+    if (inv.disputed_at) return "Zarbill will count it as sent." + cancel + " Reminders stay paused while it's marked as disputed.";
     const soon = !!inv.due_date && inv.due_date > todayISO();
     return "Zarbill will count it as sent." + cancel + (soon
       ? " Zarbill will email " + email + " a heads-up shortly before the due date, and reminders if it goes overdue."
-      : " Overdue reminders go to " + email + ".");
+      : " It's already due, so Zarbill will email reminders to " + email + " while it stays unpaid.");
   }
 
   async function openPayments(inv: Invoice) {
@@ -360,12 +365,15 @@ export function InvoicesView({
                         <td className="ink-muted ink-mono ink-sm">{inv.due_date || "—"}</td>
                         <td>
                           <span className={"ink-badge b-" + st}>{st}</span>
-                          {((inv.status !== "draft" && inv.status !== "paid" && (inv.viewed_at || inv.reminders_sent > 0 || inv.disputed_at)) || inv.recurring || inv.scheduled_send_date) && (
+                          {((inv.status !== "draft" && inv.status !== "paid" && (inv.viewed_at || inv.last_reminder_at || inv.disputed_at || !wasSent(inv))) || inv.recurring || inv.scheduled_send_date) && (
                             <div className="ink-track">
                               {inv.disputed_at && inv.status !== "paid" && <span className="d" title={inv.dispute_note || "Reminders paused"}>&#9873; Disputed</span>}
                               {inv.status !== "paid" && inv.viewed_at && <span className="v" title={"Client opened it on " + inv.viewed_at.slice(0, 10)}>&#9679; Viewed</span>}
-                              {inv.status !== "paid" && inv.reminders_sent > 0 && <span>{inv.reminders_sent} reminder{inv.reminders_sent === 1 ? "" : "s"} sent</span>}
+                              {inv.status !== "paid" && inv.reminders_sent > 0 && inv.last_reminder_at && <span>{inv.reminders_sent} reminder{inv.reminders_sent === 1 ? "" : "s"} sent</span>}
                               {inv.scheduled_send_date && !inv.sent_at && <span className="s">Sends {shortDate(inv.scheduled_send_date)}</span>}
+                              {inv.status === "unpaid" && !wasSent(inv) && !inv.scheduled_send_date && !neverChased(inv) && (
+                                <button className="ink-marksent" title="Reminders start once this is marked as sent" onClick={() => setAskSent({ inv, via: "other" })}>Not sent yet · Mark as sent</button>
+                              )}
                               {inv.recurring && inv.recur_next_date && <span className="r">Next copy {shortDate(inv.recur_next_date)}</span>}
                             </div>
                           )}
@@ -382,7 +390,7 @@ export function InvoicesView({
                             )}
                             {inv.status !== "draft" && inv.public_token && (
                               <a className="ink-act" title="Send on WhatsApp" aria-label={"Send invoice " + inv.number + " on WhatsApp"} href="https://wa.me/" target="_blank" rel="noopener noreferrer"
-                                onClick={(e) => { e.currentTarget.href = whatsAppUrl(inv); if (inv.status === "unpaid" && !inv.sent_at) setAskSent(inv); }}>
+                                onClick={(e) => { e.currentTarget.href = whatsAppUrl(inv); if (inv.status === "unpaid" && !wasSent(inv)) setAskSent({ inv, via: "whatsapp" }); }}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5"/></svg>
                               </a>
                             )}
@@ -426,12 +434,12 @@ export function InvoicesView({
         <div className="ink-overlay" onClick={(e) => { if (e.target === e.currentTarget && !busy) setAskSent(null); }}>
           <div className="ink-modal" style={{ maxWidth: 460 }} role="dialog" aria-modal="true" aria-labelledby="ask-sent-title">
             <div className="ink-modal-head">
-              <h2 id="ask-sent-title">Did you send it?</h2>
+              <h2 id="ask-sent-title">{askSent.via === "whatsapp" ? "Did you send it?" : "Mark as sent?"}</h2>
               <button className="ink-close" aria-label="Close" onClick={() => setAskSent(null)} disabled={busy}>×</button>
             </div>
             <div className="ink-modal-body" style={{ fontSize: 14, lineHeight: 1.65, color: "var(--muted2)" }}>
-              <p style={{ margin: "0 0 10px", color: "var(--text)" }}>Did you send {askSent.number} to {askSent.client_id ? clientName(askSent.client_id) : "your client"} on WhatsApp?</p>
-              <p style={{ margin: 0 }}>If you say yes: {sentEffect(askSent)}</p>
+              <p style={{ margin: "0 0 10px", color: "var(--text)" }}>{askSent.via === "whatsapp" ? "Did you send" : "Have you already sent"} {askSent.inv.number} to {askSent.inv.client_id ? clientName(askSent.inv.client_id) : "your client"}{askSent.via === "whatsapp" ? " on WhatsApp" : ""}?</p>
+              <p style={{ margin: 0 }}>If you say yes: {sentEffect(askSent.inv)}</p>
             </div>
             <div className="ink-modal-foot">
               <button className="ink-btn ink-btn-ghost" onClick={() => setAskSent(null)} disabled={busy}>Not yet</button>
@@ -851,6 +859,7 @@ tbody tr:hover td { background: rgba(255,255,255,0.02); }
 a.ink-btn { text-decoration: none; }
 .ink-due-sub { font-size: 10px; color: var(--electric2); font-weight: 400; margin-top: 3px; }
 .ink-track .s { color: var(--gold); }
+.ink-marksent { background: none; border: 0; padding: 0; font: inherit; color: var(--gold); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: normal; max-width: 120px; text-align: left; line-height: 1.5; }
 .ink-track .r { color: var(--violet); }
 .ink-track .d { color: var(--electric3); }
 .ink-act-on { color: var(--electric3); }

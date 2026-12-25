@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { listClients } from "@/lib/db/clients";
 import { listInvoices } from "@/lib/db/invoices";
 import { listProducts } from "@/lib/db/products";
-import { money, displayStatus, balanceDue, curOf, toHome, todayISO } from "@/lib/format";
+import { money, displayStatus, balanceDue, curOf, toHome, todayISO, wasSent } from "@/lib/format";
 import { clientProfiles, profileFor, nextStep, forecast, type InvoiceRow } from "@/lib/insights";
 
 export default async function DashboardPage() {
@@ -45,7 +45,7 @@ export default async function DashboardPage() {
   const steps = [
     { done: clients.length > 0, title: "Add your first client", detail: "Name, email and the currency they pay in.", href: "/app/clients", cta: "Add a client" },
     { done: invoices.length > 0, title: "Create an invoice", detail: "Or turn a quote into one.", href: "/app/invoices", cta: "New invoice" },
-    { done: invoices.some((i) => !!i.sent_at), title: "Email it from Zarbill", detail: "Reminders and tracking only start once Zarbill has sent it.", href: "/app/invoices", cta: "Send it" },
+    { done: invoices.some((i) => wasSent(i)), title: "Send it to your client", detail: "Email it from Zarbill, or send it on WhatsApp and mark it as sent. Reminders start from there.", href: "/app/invoices", cta: "Send it" },
     { done: (pays ?? []).length > 0, title: "Record the payment when it lands", detail: "Mark it paid, or upload your Wise, Payoneer, PayPal or bank statement to match it.", href: "/app/reconcile", cta: "Match payments" },
   ];
   const doneCount = steps.filter((s) => s.done).length;

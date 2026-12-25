@@ -155,7 +155,8 @@ export async function importInvoices(rows: ImportInvoiceRow[], opts: { remind?: 
       subtotal: total, total, amount_paid: amountPaid, currency, fx_rate,
       // Imported history is not chased unless asked for.
       reminders_sent: opts.remind ? 0 : 3, due_soon_sent: !opts.remind,
-      sent_at: null, // not emailed by Zarbill
+      // Asking for reminders means the client already has these invoices.
+      sent_at: opts.remind && status === "unpaid" ? new Date().toISOString() : null,
     });
     if (amountPaid > 0) paidByNumber.set(number, {
       amount: amountPaid, home: round2(amountPaid * (fx_rate || 1)),
