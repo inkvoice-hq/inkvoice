@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { createClient } from "@/lib/supabase/server";
+import { FREE_MATCHES } from "@/lib/plans";
 
 // Sends one short, personal welcome per new workspace. Never blocks the app.
 export async function sendWelcomeEmail(tenantId: string, to: string | null) {
@@ -20,27 +21,33 @@ export async function sendWelcomeEmail(tenantId: string, to: string | null) {
     const html =
       '<div style="font-family:Helvetica,Arial,sans-serif;max-width:520px;color:#111;line-height:1.6">' +
       "<p>Hi,</p>" +
-      "<p>I'm Wasfi. I built Zarbill, and I saw you just created an account &mdash; thank you.</p>" +
-      "<p>It's a small operation: me, evenings and weekends, in Cape Town. So I'd genuinely like to know " +
+      "<p>Thank you for creating an account. I built Zarbill in Cape Town, and I'd genuinely like to know " +
       "what brought you here. What are you using to invoice at the moment, and what annoys you about it?</p>" +
       "<p>Just reply to this email. It comes straight to me, not a support queue.</p>" +
-      '<p>If you want to dive in, your workspace is at <a href="https://zarbill.com/app">zarbill.com/app</a>. ' +
-      "Adding a client first makes the first invoice quicker.</p>" +
-      "<p>Wasfi<br/>Zarbill</p></div>";
+      "<p>Two good places to start:</p>" +
+      "<ul>" +
+      '<li><a href="https://zarbill.com/app/clients">Add your first client</a>, then send them an invoice. Invoicing is free, with no limits.</li>' +
+      '<li><a href="https://zarbill.com/app/reconcile">Match a statement</a> from Payoneer, Wise, PayPal or your bank to your invoices. ' +
+      `Your first ${FREE_MATCHES} matched payments are free.</li>` +
+      "</ul>" +
+      '<p>Want to look around first? Try the <a href="https://zarbill.com/demo">live demo</a>.</p>' +
+      "<p>Zarbill</p></div>";
 
     const resend = new Resend(key);
     await resend.emails.send({
-      from: "Wasfi at Zarbill <support@zarbill.com>",
+      from: "Zarbill <support@zarbill.com>",
       replyTo: "support@zarbill.com",
       to,
-      subject: "Welcome to Zarbill \u2014 one quick question",
+      subject: "Welcome to Zarbill: one quick question",
       text:
-        "Hi,\n\nI'm Wasfi. I built Zarbill, and I saw you just created an account - thank you.\n\n" +
-        "It's a small operation: me, evenings and weekends, in Cape Town. So I'd genuinely like to know " +
+        "Hi,\n\nThank you for creating an account. I built Zarbill in Cape Town, and I'd genuinely like to know " +
         "what brought you here. What are you using to invoice at the moment, and what annoys you about it?\n\n" +
         "Just reply to this email. It comes straight to me, not a support queue.\n\n" +
-        "If you want to dive in, your workspace is at https://zarbill.com/app - adding a client first makes " +
-        "the first invoice quicker.\n\nWasfi\nZarbill",
+        "Two good places to start:\n\n" +
+        "- Add your first client, then send them an invoice. Invoicing is free, with no limits. https://zarbill.com/app/clients\n" +
+        "- Match a statement from Payoneer, Wise, PayPal or your bank to your invoices. " +
+        `Your first ${FREE_MATCHES} matched payments are free. https://zarbill.com/app/reconcile\n\n` +
+        "Want to look around first? Try the live demo: https://zarbill.com/demo\n\nZarbill",
       html,
     });
   } catch {
