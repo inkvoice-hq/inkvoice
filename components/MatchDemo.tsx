@@ -11,12 +11,12 @@ import { useEffect, useState } from "react";
 
 type Row = {
   date: string; payer: string; amount: string;
-  invoice: string | null; level: "high" | "check" | "none"; reason: string; ticked: boolean;
+  invoice: string | null; level: "high" | "check" | "none"; reason: string; ticked: boolean; choice?: boolean;
 };
 
 const ROWS: Row[] = [
   { date: "14 Oct", payer: "Luminary Media", amount: "$2,060.00", invoice: "INV-1042", level: "high", reason: "Reference mentions INV-1042. Amount equals the balance.", ticked: true },
-  { date: "17 Oct", payer: "BRIGHTSIDE INC", amount: "$1,180.00", invoice: "INV-1038", level: "check", reason: "Payer looks like Bright Side, Inc. $20 short, probably a transfer fee.", ticked: true },
+  { date: "17 Oct", payer: "BRIGHTSIDE INC", amount: "$1,180.00", invoice: "INV-1038", level: "check", reason: "Payer looks like Bright Side, Inc. The payment is $20 short.", ticked: true, choice: true },
   { date: "21 Oct", payer: "Northwind Studio", amount: "$450.00", invoice: "INV-1040", level: "high", reason: "Payer and amount both match.", ticked: true },
   { date: "25 Oct", payer: "J. Peters", amount: "$75.00", invoice: null, level: "none", reason: "No invoice fits. Left for you to decide.", ticked: false },
 ];
@@ -88,12 +88,13 @@ export function MatchDemo({ isZA = true }: { isZA?: boolean }) {
                 <span className="md-inv">
                   <strong>{r.invoice ?? "Choose an invoice"}</strong>
                   <em>{r.reason}</em>
+                  {r.choice && <span className="md-choice"><i>What is the $20?</i><b className="on">A transfer fee</b><b>Still owed</b></span>}
                 </span>
                 <span className={"md-pill " + r.level}>{LEVEL_LABEL[r.level]}</span>
               </div>
             ))}
             <div className="md-bar">
-              <span>You stay in control: untick or change any match.</span>
+              <span>You decide: untick or change any match, and say what a shortfall is.</span>
               <span className="md-btn">Record 3 payments</span>
             </div>
           </div>
@@ -103,7 +104,8 @@ export function MatchDemo({ isZA = true }: { isZA?: boolean }) {
           <div className="md-done">
             <div className="md-done-h"><span className="md-big-tick">✓</span> 3 invoices marked paid</div>
             <div className="md-sum">
-              <div><span>Clients paid</span><b>$3,690.00</b></div>
+              <div><span>Invoiced</span><b>$3,710.00</b></div>
+              <div><span>Short on INV-1038, recorded as a fee</span><b>−$20.00</b></div>
               <div><span>{provider} fees</span><b>−$73.80</b></div>
               {isZA ? (<>
                 <div><span>You received</span><b>$3,616.20</b></div>
@@ -114,8 +116,9 @@ export function MatchDemo({ isZA = true }: { isZA?: boolean }) {
               )}
             </div>
             <p className="md-done-p">
-              Reminders stop for those invoices, the fees go into your tax-year report, and
-              uploading the same statement again never records a payment twice.
+              Brightside isn&apos;t chased for the $20, because you said it was a transfer fee. Choose &ldquo;Still
+              owed&rdquo; and the invoice stays open for $20 instead. Uploading the same statement again never
+              records a payment twice.
             </p>
           </div>
         )}
@@ -138,7 +141,7 @@ const css = `
 .md-tab-n { width: 22px; height: 22px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.2); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
 .md-tab.on .md-tab-n { border-color: #4fffb0; color: #4fffb0; }
 .md-tab.past .md-tab-n { background: #4fffb0; border-color: #4fffb0; color: #0a0a0d; }
-.md-stage { padding: 22px; min-height: 348px; animation: md-in 0.35s ease both; }
+.md-stage { padding: 22px; min-height: 392px; animation: md-in 0.35s ease both; }
 @keyframes md-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .md-drop { border: 1.5px dashed rgba(79,255,176,0.4); border-radius: 12px; padding: 22px; background: rgba(79,255,176,0.03); }
@@ -157,6 +160,8 @@ const css = `
 .md-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 16px minmax(0, 1.5fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.06); opacity: 0; animation: md-in 0.4s ease both; }
 .md-row strong { display: block; font-size: 13.5px; font-weight: 600; }
 .md-row em { display: block; font-style: normal; font-size: 12px; color: #8b8ba6; margin-top: 2px; line-height: 1.45; }
+.md-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; }
+.md-choice i { font-style: normal; color: #ffc44f; } .md-choice b { font-weight: 500; border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; padding: 3px 8px; color: #8b8ba6; } .md-choice b.on { border-color: #4fffb0; color: #4fffb0; }
 .md-row.none strong { color: #8b8ba6; }
 .md-tick { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid rgba(255,255,255,0.25); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
 .md-tick.on { background: #4fffb0; border-color: #4fffb0; color: #0a0a0d; }
@@ -174,7 +179,7 @@ const css = `
 @keyframes md-pop { from { transform: scale(0); } to { transform: scale(1); } }
 .md-sum { margin-top: 18px; background: rgba(79,255,176,0.05); border: 1px solid rgba(79,255,176,0.2); border-radius: 12px; padding: 14px 16px; max-width: 460px; }
 .md-sum div { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: #b8b8d0; padding: 4px 0; opacity: 0; animation: md-in 0.4s ease both; }
-.md-sum div:nth-child(1) { animation-delay: 0.3s; } .md-sum div:nth-child(2) { animation-delay: 0.55s; } .md-sum div:nth-child(3) { animation-delay: 0.8s; } .md-sum div:nth-child(4) { animation-delay: 1.05s; } .md-sum div:nth-child(5) { animation-delay: 1.3s; }
+.md-sum div:nth-child(1) { animation-delay: 0.3s; } .md-sum div:nth-child(2) { animation-delay: 0.55s; } .md-sum div:nth-child(3) { animation-delay: 0.8s; } .md-sum div:nth-child(4) { animation-delay: 1.05s; } .md-sum div:nth-child(5) { animation-delay: 1.3s; } .md-sum div:nth-child(6) { animation-delay: 1.55s; }
 .md-sum b { font-family: 'JetBrains Mono', monospace; font-weight: 500; color: #f0f0f8; white-space: nowrap; }
 .md-sum .md-sum-tot { border-top: 1px solid rgba(79,255,176,0.2); margin-top: 6px; padding-top: 10px; font-size: 15px; color: #f0f0f8; }
 .md-sum .md-sum-tot b { color: #4fffb0; font-weight: 700; }
@@ -185,7 +190,7 @@ const css = `
 
 @media (max-width: 640px) {
   .md-tab { padding: 12px 8px; gap: 6px; font-size: 11.5px; flex-direction: column; text-align: center; }
-  .md-stage { padding: 16px; min-height: 470px; }
+  .md-stage { padding: 16px; min-height: 560px; }
   .md-row { grid-template-columns: 22px minmax(0, 1fr); row-gap: 4px; }
   .md-arrow { display: none; }
   .md-inv, .md-pill { grid-column: 2; }

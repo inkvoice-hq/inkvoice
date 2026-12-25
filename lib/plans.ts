@@ -49,6 +49,13 @@ export function monthStartISO(now = new Date()): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
 }
 
+/**
+ * Matched payments a Free account can record in total, so people can see Pro
+ * working on their own statement before paying. Checking a statement for
+ * matches is always free; it's recording them that counts.
+ */
+export const FREE_MATCHES = 5;
+
 /** Features that need a paid plan. */
 export type ProFeature = "matching" | "fees";
 

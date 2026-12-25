@@ -9,7 +9,7 @@ export function ProGate({ title, children, points }: { title: string; children: 
       <h2 style={{ fontSize: 20, fontWeight: 700, margin: "10px 0 8px" }}>{title}</h2>
       <p style={{ color: "#b8b8d0", fontSize: 14, lineHeight: 1.6, margin: 0, maxWidth: 560 }}>{children}</p>
       {points && points.length > 0 && (
-        <ul style={{ margin: "14px 0 0", paddingLeft: 18, color: "#d8d8ea", fontSize: 13.5, lineHeight: 1.8 }}>
+        <ul style={{ margin: "14px 0 0", paddingLeft: 18, listStyle: "disc", color: "#d8d8ea", fontSize: 13.5, lineHeight: 1.8 }}>
           {points.map((p) => <li key={p}>{p}</li>)}
         </ul>
       )}

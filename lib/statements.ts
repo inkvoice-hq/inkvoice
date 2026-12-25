@@ -155,6 +155,8 @@ export type StatementLine = {
   net: number;         // gross − fee
   home: number | null; // amount in the account currency, if the statement shows it
   sourceRef: string;
+  /** Set when one payment was divided over several invoices: this is part n of `of`. */
+  split?: { part: number; of: number; total: number };
 };
 
 export type Skipped = { row: number; reason: string; text: string };

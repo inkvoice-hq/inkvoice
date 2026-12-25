@@ -6,19 +6,21 @@ import { createClient } from "@/lib/supabase/server";
 import { money, todayISO } from "@/lib/format";
 import { ProGate } from "@/components/ProGate";
 import { isPaidPlan } from "@/lib/plans";
-import { clientProfiles, forecast, fxSummary, type InvoiceRow, type PaymentRow } from "@/lib/insights";
+import { clientProfiles, clientReport, costOfGettingPaid, forecast, fxSummary, moneyPeriods, type InvoiceRow, type PaymentRow } from "@/lib/insights";
+import { ClientNotes, ClientTable, CostReceipt, MoneyInsightsStyles, ProviderTable } from "@/components/MoneyInsights";
 
 export const metadata: Metadata = { title: "Insights" };
 
 const COLS = "id, number, client_id, status, issue_date, due_date, paid_date, total, amount_paid, currency, fx_rate, recurring, recur_next_date, viewed_at, reminders_sent, sent_at";
 
-export default async function InsightsPage() {
+export default async function InsightsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
+  const sp = await searchParams;
   const { tenantId } = await requireTenant();
   const supabase = await createClient();
   const [{ data: tenant }, { data: inv }, { data: pays }, { data: clients }] = await Promise.all([
     supabase.from("tenants").select("currency, plan").eq("id", tenantId).maybeSingle(),
     supabase.from("invoices").select(COLS).eq("tenant_id", tenantId),
-    supabase.from("payments").select("invoice_id, amount, home_amount, fee, paid_on, source, method").eq("tenant_id", tenantId),
+    supabase.from("payments").select("invoice_id, amount, home_amount, fee, paid_on, source, method, home_estimated").eq("tenant_id", tenantId),
     supabase.from("clients").select("id, name").eq("tenant_id", tenantId),
   ]);
   const home = tenant?.currency || "ZAR";
@@ -29,12 +31,12 @@ export default async function InsightsPage() {
 
   const fc = forecast(invoices, home, today);
   const maxBucket = Math.max(1, fc.overdue.amount, ...fc.buckets.map((b) => b.amount));
-  const yearStart = today.slice(0, 4) + "-01-01";
-  const fx = fxSummary((pays ?? []) as PaymentRow[], invoices, home, yearStart);
-  // Providers with enough money through them to compare fairly.
-  const comparable = fx.byProvider.filter((p) => p.costPct !== null && p.count >= 2);
-  const worst = comparable.length > 1 ? comparable.reduce((a, b) => (b.costPct! > a.costPct! ? b : a)) : null;
-  const cheapest = comparable.length > 1 ? comparable.reduce((a, b) => (b.costPct! < a.costPct! ? b : a)) : null;
+  const periods = moneyPeriods(home, today);
+  const period = periods.find((p) => p.id === sp.period) ?? periods[0];
+  const payRows = (pays ?? []) as (PaymentRow & { home_estimated?: boolean })[];
+  const fx = fxSummary(payRows, invoices, home, period.from, period.to);
+  const cost = costOfGettingPaid(fx, payRows.filter((p) => p.home_estimated && p.paid_on >= period.from && p.paid_on <= period.to).length);
+  const report = clientReport(invoices, payRows, name, today);
 
   const profiles = clientProfiles(invoices);
   const outstandingBy = new Map<string, number>();
@@ -48,6 +50,7 @@ export default async function InsightsPage() {
   return (
     <>
       <style>{css}</style>
+      <MoneyInsightsStyles />
       <div className="ink-topbar"><div className="ink-tb-title">Insights</div></div>
       <div className="ink-page in-wrap">
         {empty ? (
@@ -96,6 +99,14 @@ export default async function InsightsPage() {
 
             <section>
               <h2 className="in-h">How your clients pay</h2>
+              {paid ? (
+                <>
+                  <p className="in-sub">On time means paid within 2 days of the due date. Late risk needs at least 3 paid invoices.</p>
+                  {report.rows.length === 0 ? <p className="in-sub">No invoices sent yet.</p> : <ClientTable rows={report.rows} home={home} />}
+                  <ClientNotes notes={report.notes} />
+                </>
+              ) : (
+                <>
               <div className="in-card in-tbl-wrap">
                 <table className="in-tbl">
                   <thead><tr><th>Client</th><th>Track record</th><th className="r">Owed now</th></tr></thead>
@@ -117,23 +128,38 @@ export default async function InsightsPage() {
                   </tbody>
                 </table>
               </div>
+                  {report.notes.length > 0 && (
+                    <div style={{ marginTop: 14 }}>
+                      <ProGate title={`${report.notes.length} thing${report.notes.length === 1 ? "" : "s"} worth knowing about your clients`}
+                        points={["Income and share of your total, per client", "How many days each one takes to pay, and who is a late-payment risk", "Alerts: late streaks, clients gone quiet, too much riding on one client"]}>
+                        Zarbill looked at your invoices and payments and found something you may want to act on.
+                      </ProGate>
+                    </div>
+                  )}
+                </>
+              )}
             </section>
 
             <section>
-              <h2 className="in-h">Fees &amp; exchange rates <span>{today.slice(0, 4)} so far</span></h2>
+              <h2 className="in-h">What getting paid costs you</h2>
+              <nav className="in-periods" aria-label="Period">
+                {periods.map((p) => (
+                  <Link key={p.id} href={`/app/insights?period=${p.id}`} scroll={false} aria-current={p.id === period.id ? "true" : undefined}>{p.label}</Link>
+                ))}
+              </nav>
               {!paid ? (
-                <ProGate title="See what your foreign payments really earned you"
-                  points={["Total fees paid this year, usually tax-deductible", "Exchange gains and losses per payment", "What landed in your account from each currency"]}>
-                  Zarbill compares the rate on each invoice with what actually reached your account, so you know exactly where the money went.
-                </ProGate>
+                <>
+                  {cost.count > 0 && cost.cost > 0 && (
+                    <p className="in-teaser">Getting paid has cost you <strong>{money(cost.cost, home)}</strong> {period.label.toLowerCase()}.</p>
+                  )}
+                  <ProGate title="See where that money went"
+                    points={["Fees and exchange-rate losses, payment by payment", "Payoneer, Wise, PayPal and your bank compared side by side", "What you kept from each payment, ready for your tax return"]}>
+                    Zarbill compares what you invoiced with what actually reached your account, so you know what you kept.
+                  </ProGate>
+                </>
               ) : (<>
-              <div className="in-stats">
-                <Stat label="Fees paid" value={money(fx.fees, home)} note="All payments. Usually tax-deductible." />
-                <Stat label="Exchange gain / loss" value={(fx.gainLoss > 0 ? "+" : "") + money(fx.gainLoss, home)}
-                  tone={fx.gainLoss < 0 ? "bad" : fx.gainLoss > 0 ? "ok" : undefined}
-                  note="What you received vs. the rate when you invoiced." />
-                <Stat label="Received from abroad" value={money(fx.foreignReceived, home)} note={fx.byCurrency.map((c) => money(c.amount, c.currency)).join(" + ") || "No foreign payments yet"} />
-              </div>
+              <CostReceipt c={cost} home={home} periodLabel={period.label} />
+              <h3 className="in-h3 in-gap">Payments from abroad</h3>
               {fx.lines.length > 0 ? (
                 <div className="in-card in-tbl-wrap">
                   <table className="in-tbl">
@@ -165,31 +191,7 @@ export default async function InsightsPage() {
                     provider. It includes the fees and, on foreign payments, the exchange rate you got compared with the
                     rate on the invoice.
                   </p>
-                  <div className="in-card in-tbl-wrap">
-                    <table className="in-tbl">
-                      <thead><tr><th>Provider</th><th className="r">Payments</th><th className="r">Landed</th><th className="r">Fees</th><th className="r">Rate difference</th><th className="r">Total cost</th><th className="r">% of invoiced</th></tr></thead>
-                      <tbody>
-                        {fx.byProvider.map((p) => (
-                          <tr key={p.provider} className={p === worst && fx.byProvider.length > 1 && p.cost > 0 ? "worst" : ""}>
-                            <td>{p.provider}</td>
-                            <td className="r mono">{p.count}</td>
-                            <td className="r mono">{money(p.received, home)}</td>
-                            <td className="r mono">{money(p.fees, home)}</td>
-                            <td className={"r mono " + (p.gainLoss < 0 ? "neg" : p.gainLoss > 0 ? "pos" : "")}>{p.gainLoss === 0 ? "—" : (p.gainLoss > 0 ? "+" : "") + money(p.gainLoss, home)}</td>
-                            <td className="r mono"><strong>{money(p.cost, home)}</strong></td>
-                            <td className="r mono">{p.costPct === null ? "—" : p.costPct.toFixed(1) + "%"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {cheapest && worst && cheapest !== worst && worst.costPct !== null && cheapest.costPct !== null && worst.costPct > cheapest.costPct && (
-                    <p className="in-tip">
-                      {worst.provider} cost you {worst.costPct.toFixed(1)}% of what you invoiced, against {cheapest.costPct.toFixed(1)}% for {cheapest.provider}.
-                      {" "}Moving {worst.provider}&apos;s {money(worst.gross - worst.gainLoss, home)} to {cheapest.provider} would have saved about{" "}
-                      <strong>{money(((worst.costPct - cheapest.costPct) / 100) * (worst.gross - worst.gainLoss), home)}</strong>.
-                    </p>
-                  )}
+                  <ProviderTable list={fx.byProvider} home={home} />
                   <p className="in-fine">
                     Need this for tax? The <Link href="/app/tax-pack" className="in-link">Tax pack</Link> has it per period, ready for your accountant.
                     {" "}Payments matched from a statement use that statement&apos;s provider. For payments you record by hand, choose the
@@ -215,16 +217,6 @@ function Bar({ label, amount, count, max, cur, warn }: { label: string; amount: 
       <div className="in-bar-top"><span>{label}</span><strong>{money(amount, cur)}</strong></div>
       <div className="in-bar-track"><div className="in-bar-fill" style={{ width: Math.max(amount > 0 ? 3 : 0, (amount / max) * 100) + "%" }} /></div>
       <div className="in-bar-sub">{count} invoice{count === 1 ? "" : "s"}</div>
-    </div>
-  );
-}
-
-function Stat({ label, value, note, tone }: { label: string; value: string; note: string; tone?: "ok" | "bad" }) {
-  return (
-    <div className="in-card in-stat">
-      <div className="in-stat-l">{label}</div>
-      <div className={"in-stat-v " + (tone || "")}>{value}</div>
-      <div className="in-stat-n">{note}</div>
     </div>
   );
 }
@@ -268,20 +260,15 @@ const css = `
 .in-pill.mid { background: rgba(255,201,64,0.12); color: var(--gold); }
 .in-pill.bad { background: rgba(255,107,107,0.12); color: var(--electric3); }
 .in-pill.new { background: rgba(110,110,136,0.2); color: var(--muted2); }
-.in-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0 16px; }
-.in-stat { padding: 16px; }
-.in-stat-l { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
-.in-stat-v { font-family: 'Instrument Serif', serif; font-size: 28px; margin: 8px 0 6px; }
-.in-stat-v.ok { color: var(--electric); } .in-stat-v.bad { color: var(--electric3); }
-.in-stat-n { font-size: 11px; color: var(--muted2); line-height: 1.5; }
 .in-prov { margin-top: 28px; }
+.in-h3.in-gap { margin: 28px 0 12px; }
+.in-periods { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 16px; }
+.in-periods a { font-size: 13px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border2); color: var(--muted2); text-decoration: none; }
+.in-periods a[aria-current] { color: var(--electric); border-color: var(--electric); background: rgba(79,255,176,0.07); }
+.in-teaser { font-size: 16px; margin: 0 0 14px; } .in-teaser strong { color: var(--electric3); }
 .in-h3 { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
-.in-tbl tr.worst td:first-child { color: var(--electric3); font-weight: 600; }
-.in-tip { margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: rgba(79,255,176,0.07); border: 1px solid rgba(79,255,176,0.2); font-size: 13px; line-height: 1.6; color: var(--text); }
-.in-tip strong { color: var(--electric); }
 @media (max-width: 760px) {
   .ink-page { padding: 20px 16px; }
   .in-bars { grid-template-columns: 1fr 1fr; }
-  .in-stats { grid-template-columns: 1fr; }
 }
 `;

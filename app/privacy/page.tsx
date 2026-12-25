@@ -4,7 +4,7 @@ export const metadata = { title: "Privacy Policy — Zarbill" };
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy Policy" updated="21 November 2026">
+    <LegalPage title="Privacy Policy" updated="25 December 2026">
       <p>
         This policy explains what information Zarbill collects, why, who it is shared with, and
         what rights you have over it. We follow the Protection of Personal Information Act (POPIA).
@@ -17,6 +17,7 @@ export default function Privacy() {
         <li><strong>Your business records.</strong> The clients, services, quotes, invoices and payments you create or import.</li>
         <li><strong>Statement data.</strong> When you use Match payments, your statement file is read in your browser. The payment lines it contains are sent to our servers only to suggest matches; we save only the payments you confirm (date, amount, fees, payer and reference). We do not store the statement file itself.</li>
         <li><strong>Forwarded statements.</strong> If you email a statement to your private Zarbill forwarding address, Resend receives the email for us and we read the attached CSV or PDF on our servers. PDF statements are read with Anthropic&apos;s Claude model. We keep the payment lines it contains so you can review the matches, and delete them once you record or dismiss them, or after 90 days at the latest. We do not keep the email or the attachment itself. You can change your forwarding address at any time.</li>
+        <li><strong>WhatsApp sharing.</strong> If you choose to send an invoice on WhatsApp, your device opens WhatsApp with a message ready and you send it yourself. Zarbill does not send WhatsApp messages or read your chats.</li>
         <li><strong>Invoice activity.</strong> When your client opens an invoice or quote link, we record that it was opened, so you can see whether it was received.</li>
         <li><strong>Subscription records.</strong> If you subscribe, we store your plan, status and renewal date. Card details are handled entirely by Paystack; we never receive them.</li>
         <li><strong>Usage information.</strong> Basic, aggregated website analytics (pages visited, country, device type) and, for visitors who arrive from our adverts, whether they signed up.</li>

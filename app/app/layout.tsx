@@ -48,7 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <NavLink href="/app" exact icon="grid">Dashboard</NavLink>
             <NavLink href="/app/invoices" icon="file">Invoices</NavLink>
             <NavLink href="/app/quotes" icon="quote">Quotes</NavLink>
-            <NavLink href="/app/reconcile" icon="bank">Match payments{plan === "FREE" && <span className="ink-pro-tag">PRO</span>}</NavLink>
+            <NavLink href="/app/reconcile" icon="bank">Match payments{plan === "FREE" && <span className="ink-pro-tag">TRY</span>}</NavLink>
             <NavLink href="/app/follow-ups" icon="bell">Follow-ups</NavLink>
             <NavLink href="/app/insights" icon="chart">Insights</NavLink>
             <NavLink href="/app/tax-pack" icon="case">Tax pack{plan === "FREE" && <span className="ink-pro-tag">PRO</span>}</NavLink>

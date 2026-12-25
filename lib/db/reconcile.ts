@@ -1,7 +1,9 @@
 "use server";
 // lib/db/reconcile.ts — statement matching: suggest matches, then record the
 // ones the user confirms as payments (with fees and landed amounts).
-import { isPaidPlan } from "@/lib/plans";
+// Checking a statement is free for everyone. Recording is unlimited on Pro; a
+// Free account can record its first FREE_MATCHES payments to try it out.
+import { freeMatchesLeft } from "@/lib/db/free-matches";
 import { attempt, type Result } from "@/lib/result";
 import { createClient } from "@/lib/supabase/server";
 import { requireTenant } from "@/lib/db/context";
@@ -12,15 +14,9 @@ import type { StatementLine } from "@/lib/statements";
 
 export type { Prepared } from "@/lib/db/reconcile-core";
 
-async function requirePro(supabase: Awaited<ReturnType<typeof createClient>>, tenantId: string) {
-  const { data } = await supabase.from("tenants").select("plan").eq("id", tenantId).maybeSingle();
-  if (!isPaidPlan(data?.plan)) throw new Error("Matching payments is part of Zarbill Pro. Upgrade under Billing & Plan.");
-}
-
 async function prepareImpl(lines: StatementLine[], source: string): Promise<Prepared> {
   const { tenantId } = await requireTenant();
   const supabase = await createClient();
-  await requirePro(supabase, tenantId);
   return buildPrepared(supabase, tenantId, lines, source);
 }
 
@@ -32,13 +28,19 @@ export type ApplyItem = {
 async function applyImpl(source: string, items: ApplyItem[]): Promise<{ created: number; duplicates: number; errors: string[] }> {
   const { tenantId } = await requireTenant();
   const supabase = await createClient();
-  await requirePro(supabase, tenantId);
+  items = Array.isArray(items) ? items.slice(0, 500) : [];
+  const left = await freeMatchesLeft(supabase, tenantId);
+  if (left !== null && items.length > left) {
+    throw new Error(left === 0
+      ? "You've used your free matched payments. Upgrade to Pro to keep going."
+      : `Your free plan can record ${left} more matched payment${left === 1 ? "" : "s"}. Untick some, or upgrade to Pro to record them all.`);
+  }
   if (!SOURCES.includes(source)) source = "bank";
   const out = { created: 0, duplicates: 0, errors: [] as string[] };
   const touched = new Set<string>();
   const today = new Date().toISOString().slice(0, 10);
 
-  for (const it of (items ?? []).slice(0, 500)) {
+  for (const it of items) {
     const { data: inv } = await supabase.from("invoices").select("id, number, total, amount_paid, status")
       .eq("tenant_id", tenantId).eq("id", it.invoiceId).maybeSingle();
     if (!inv) { out.errors.push("Invoice not found"); continue; }

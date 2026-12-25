@@ -71,6 +71,7 @@ export function UpgradeView({
                   <li>Forward statements by email instead of uploading them</li>
                   <li>See what each provider (Payoneer, Wise, PayPal, bank) really costs you</li>
                   <li>Tax pack: everything your accountant needs, in one download</li>
+                  <li>Client report: who pays late, who&apos;s gone quiet, who you rely on too much</li>
                   <li>200 drafted follow-up emails a month (5 on Free)</li>
                   <li>Everything in Free, including unlimited invoicing</li>
                 </ul>
@@ -84,6 +85,7 @@ export function UpgradeView({
             <p className="ink-note">
               {isZA ? "Payments are processed securely by Paystack. Cards and EFT supported. " : "Payments are processed securely by Paystack. Your card is charged in South African rand (R300 a month) and your bank converts it to your currency. "}
               Your plan activates automatically once payment is confirmed.
+              Not for you? Ask within 14 days and we&apos;ll refund your first payment in full.
             </p>
           </>
         )}

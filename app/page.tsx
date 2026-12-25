@@ -1,9 +1,13 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { MatchDemo } from "@/components/MatchDemo";
+import { CostReceipt, MoneyInsightsStyles } from "@/components/MoneyInsights";
+import { buildDemo } from "@/lib/demo-data";
+import { addInterval, todayISO } from "@/lib/format";
+import { costOfGettingPaid, fxSummary } from "@/lib/insights";
 
 export const metadata = {
-  title: "Zarbill — Free invoicing. From invoice sent to money received",
+  title: { absolute: "Zarbill: free invoicing that shows what you actually kept" },
   description:
     "Free, unlimited invoices and quotes for freelancers and small businesses. Bill in rands, dollars, pounds or euros and get paid. Upgrade to match payments from Wise, Payoneer, PayPal or your bank and see exactly what you earned after fees and exchange rates.",
 };
@@ -19,9 +23,15 @@ export default async function Landing() {
     ? "Billed monthly. Cancel anytime."
     : "About $17 a month. Charged in South African rand; your bank converts it.";
 
+  // The example receipt uses the same data and maths as the live demo.
+  const today = todayISO();
+  const ex = buildDemo(today, isZA);
+  const receipt = costOfGettingPaid(fxSummary(ex.payments, ex.invoices, ex.home, addInterval(today, "annually", -1), today));
+
   return (
     <>
       <style>{css}</style>
+      <MoneyInsightsStyles />
       <link
         href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@300;400;500&display=swap"
         rel="stylesheet"
@@ -34,8 +44,9 @@ export default async function Landing() {
             <span className="lp-name">Zarbill</span>
           </div>
           <nav className="lp-links">
-            <a href="#how">How it works</a>
-            <a href="#pricing">Pricing</a>
+            <Link href="/demo" className="lp-wide">Live demo</Link>
+            <Link href="/free-invoice-generator">Free invoice<span className="lp-wide"> generator</span></Link>
+            <a href="#pricing" className="lp-wide">Pricing</a>
             <Link href="/login" className="lp-signin">Sign in</Link>
           </nav>
         </header>
@@ -44,19 +55,17 @@ export default async function Landing() {
           <div className="lp-hero-copy">
             <p className="lp-eyebrow">Free invoicing for freelancers and businesses</p>
             <h1>
-              From invoice sent<br />
-              <em>to money received.</em>
+              Know what you invoiced.<br />
+              <em>Know what you kept.</em>
             </h1>
             <p className="lp-sub">
-              Unlimited invoices and quotes, free. Bill in rands, dollars, pounds or euros and
-              Zarbill follows up for you. With Pro, it also matches the payment when it lands in{" "}
-              {isZA ? "Wise, Payoneer, PayPal or your FNB or Capitec account" : "Wise, Payoneer, PayPal or your bank"}{" "}
-              and shows exactly what you earned in {isZA ? "rands" : "your own currency"}, after fees and
-              exchange rates. Without the financial admin.
+              Unlimited invoices and quotes, free, in rands, dollars, pounds or euros. Zarbill
+              follows up with your clients for you. When the money lands, Pro matches it to the
+              invoice and shows what was left after fees and exchange rates.
             </p>
             <div className="lp-cta">
               <Link href="/login?mode=signup" className="lp-btn-primary">Start free</Link>
-              <a href="#pricing" className="lp-btn-ghost">See pricing</a>
+              <Link href="/demo" className="lp-btn-ghost">Try the live demo</Link>
             </div>
             <p className="lp-fineprint">
               Invoicing is free, with no limits. No card required.
@@ -142,6 +151,18 @@ export default async function Landing() {
             confirm the matches, and see what actually landed.
           </p>
           <MatchDemo isZA={isZA} />
+          <p className="lp-after">This is a quick walkthrough. In the <Link href="/demo">live demo</Link> you can match the statement yourself, no sign-up needed.</p>
+        </section>
+
+        <section className="lp-section lp-kept" id="kept">
+          <h2 className="lp-h2">What did getting paid cost you? <span className="lp-pro">Pro</span></h2>
+          <p className="lp-lede">
+            Fees are easy to miss when they come off before the money reaches you. Zarbill adds up every fee and
+            exchange-rate loss, compares {isZA ? "Payoneer, PayPal, Grey and your bank" : "Wise, Payoneer, PayPal and your bank"}, and tells you
+            what you really kept.
+          </p>
+          <CostReceipt c={receipt} home={ex.home} periodLabel="the last 12 months" />
+          <p className="lp-after">Example data: one studio, the last 12 months. <Link href="/demo">See the full breakdown in the live demo</Link>.</p>
         </section>
 
         <section className="lp-section lp-section-alt">
@@ -183,6 +204,28 @@ export default async function Landing() {
           </div>
         </section>
 
+        <section className="lp-section lp-trust" id="trust">
+          <div>
+            <h2 className="lp-h2">Who you&apos;re trusting with your numbers</h2>
+            <p>
+              I&apos;m Wasfi. I build Zarbill in Cape Town. I&apos;m a business intelligence engineer, and part of my day job
+              is building financial reconciliations: checking that the money that arrived matches the money that was
+              owed. Zarbill does the same job for people who work for themselves.
+            </p>
+            <p>Questions go straight to me at <a href="mailto:support@zarbill.com">support@zarbill.com</a>. <Link href="/about">More about Zarbill</Link></p>
+          </div>
+          <div>
+            <h3>What happens to your bank statement</h3>
+            <ul>
+              <li><strong>We never ask for your bank login,</strong> and Zarbill can&apos;t move your money.</li>
+              <li><strong>A file you upload is read in your browser.</strong> The file itself isn&apos;t stored.</li>
+              <li><strong>Only the payments you confirm are saved.</strong> Everything else is left behind.</li>
+              <li><strong>You can take everything with you.</strong> Download all your data in one click.</li>
+            </ul>
+            <p><Link href="/security">How we protect your data, including forwarded PDFs</Link></p>
+          </div>
+        </section>
+
         <section className="lp-section" id="pricing">
           <h2 className="lp-h2">Invoicing is free. Pay only for the money side.</h2>
           <p className="lp-lede">
@@ -198,6 +241,8 @@ export default async function Landing() {
                 <li>Unlimited clients, in any currency</li>
                 <li>Recurring invoices and automatic reminders</li>
                 <li>Pay now links and part-payment tracking</li>
+                <li>Send invoices by email or WhatsApp</li>
+                <li><strong>Try payment matching</strong> on your own statement: first 5 payments free</li>
                 <li>Income report for your tax practitioner</li>
                 <li>Download all your data in one click, any time</li>
               </ul>
@@ -205,7 +250,7 @@ export default async function Landing() {
             </div>
 
             <div className="lp-plan lp-plan-featured">
-              <div className="lp-plan-tag">Matching and money tracking</div>
+              <div className="lp-plan-tag">Payments and fees</div>
               <div className="lp-plan-name">Pro</div>
               <div className="lp-plan-price">{proPrice}<span>/month</span></div>
               <p className="lp-plan-alt">{altPro}</p>
@@ -216,10 +261,12 @@ export default async function Landing() {
                 <li><strong>Forward statements by email</strong>: no downloading and uploading</li>
                 <li><strong>See which provider costs you most</strong>: Payoneer vs Wise vs PayPal vs your bank</li>
                 <li><strong>Tax pack</strong>: income, fees and invoices for your accountant in one download</li>
+                <li><strong>Client report</strong>: who pays late, who&apos;s gone quiet, and who you rely on too much</li>
                 <li>200 drafted follow-up emails a month (5 on Free)</li>
                 <li>Everything in Free</li>
               </ul>
               <Link href="/login?mode=signup" className="lp-btn-primary lp-btn-block">Start free, upgrade later</Link>
+              <p className="lp-plan-alt lp-center">14-day money-back guarantee. Not for you? Ask for your first payment back.</p>
             </div>
           </div>
           <p className="lp-fineprint lp-center">
@@ -251,6 +298,10 @@ export default async function Landing() {
             <span>Zarbill</span>
           </div>
           <nav className="lp-foot-links">
+            <Link href="/demo">Live demo</Link>
+            <Link href="/free-invoice-generator">Free invoice generator</Link>
+            <Link href="/about">About</Link>
+            <Link href="/security">Security</Link>
             <Link href="/terms">Terms of Service</Link>
             <Link href="/privacy">Privacy Policy</Link>
             <Link href="/refund-policy">Refunds &amp; Cancellation</Link>
@@ -276,6 +327,13 @@ function Feature({ title, children }: { title: string; children: React.ReactNode
 }
 
 const css = `
+.lp-after { font-size: 14px; color: var(--muted); margin: 18px 0 0; line-height: 1.6; }
+.lp-after a, .lp-trust a { color: var(--green); }
+.lp-kept { padding-top: 10px; --border: var(--line); --electric: var(--green); --electric3: #ff7d7d; --gold: #ffc940; --muted2: #a5a5c0; }
+.lp-kept .lp-lede { max-width: 44em; margin-bottom: 28px; line-height: 1.7; }
+.lp-trust { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; padding-bottom: 30px; }
+.lp-trust p, .lp-trust li { color: #a5a5c0; font-size: 15px; line-height: 1.7; } .lp-trust p { margin: 0 0 14px; }
+.lp-trust h3 { font-size: 17px; margin: 14px 0 14px; } .lp-trust ul { list-style: none; padding: 0; margin: 0 0 18px; } .lp-trust li { padding: 11px 0; border-top: 1px solid var(--line); } .lp-trust li strong { color: var(--text); }
 .lp-demo { padding-top: 20px; }
 .lp-demo .lp-lede { max-width: 44em; margin-bottom: 28px; line-height: 1.7; }
 .lp-demo .md { margin: 0 auto; }
@@ -320,7 +378,7 @@ a { color: inherit; text-decoration: none; }
 }
 .lp-hero h1 {
   font-family: var(--font-geist-sans, 'Geist'), system-ui, sans-serif;
-  font-size: clamp(40px, 5.2vw, 64px); line-height: 1.05; letter-spacing: -0.035em;
+  font-size: clamp(38px, 3.8vw, 47px); line-height: 1.08; letter-spacing: -0.035em;
   font-weight: 600; margin: 0 0 24px;
 }
 .lp-hero h1 em { font-style: normal; color: var(--green); }
@@ -434,10 +492,17 @@ a { color: inherit; text-decoration: none; }
   .lp-hero { grid-template-columns: 1fr; gap: 56px; padding: 60px 24px 70px; }
   .lp-hero { gap: 40px; padding-top: 40px; }
   .lp-invoice { transform: none; animation: none; }
-  .lp-steps, .lp-grid, .lp-plans { grid-template-columns: 1fr; }
+  .lp-steps, .lp-grid, .lp-plans, .lp-trust { grid-template-columns: 1fr; }
+  .lp-trust { gap: 28px; }
   .lp-section { padding: 60px 24px; }
   .lp-nav { padding: 16px 20px; }
   .lp-links { gap: 16px; font-size: 13px; }
+}
+@media (max-width: 640px) {
+  .lp-wide { display: none; }
+  .lp-invoice { padding: 24px 22px; }
+  .lp-inv-stamp { left: 64px; top: 9px; font-size: 10px; padding: 3px 8px; border-width: 2px; letter-spacing: 1px; }
+  .lp-inv-total strong { font-size: 17px; }
 }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
 `;

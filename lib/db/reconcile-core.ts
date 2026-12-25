@@ -8,7 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { balanceDue, curOf } from "@/lib/format";
 import { fxRate } from "@/lib/fx";
-import { suggest, confidence, type OpenInvoice, type Candidate } from "@/lib/reconcile";
+import { matchStatement, confidence, type OpenInvoice, type Suggestion } from "@/lib/reconcile";
 import type { StatementLine } from "@/lib/statements";
 
 export const SOURCES = ["wise", "paypal", "payoneer", "grey", "fnb", "capitec", "bank"];
@@ -18,7 +18,7 @@ export type Prepared = {
   home: string;
   invoices: OpenInvoice[];
   rates: Record<string, number>;
-  rows: { line: StatementLine; candidates: Candidate[]; chosen: Candidate | null; duplicate: boolean }[];
+  rows: Suggestion[];
 };
 
 export async function buildPrepared(supabase: SupabaseClient, tenantId: string, lines: StatementLine[], source: string): Promise<Prepared> {
@@ -57,18 +57,20 @@ export async function buildPrepared(supabase: SupabaseClient, tenantId: string, 
     }
   }
 
-  const seen = new Set((existing ?? []).map((p: any) => p.source_ref));
-  const rows = suggest(lines, invoices, home).map((r) => ({ ...r, duplicate: seen.has(r.line.sourceRef) }));
+  const seen = new Set<string>((existing ?? []).map((p: any) => p.source_ref));
+  const rows = matchStatement(lines, invoices, home, seen);
   return { home, invoices, rates, rows };
 }
 
 /** Counts for a one-line summary ("7 payments, 5 clear matches"). */
 export function summarise(p: Prepared) {
-  const fresh = p.rows.filter((r) => !r.duplicate);
+  // A payment divided over several invoices still counts as one payment.
+  const all = p.rows.filter((r) => !r.line.split || r.line.split.part === 1);
+  const fresh = all.filter((r) => !r.duplicate);
   return {
     payments: fresh.length,
     clear: fresh.filter((r) => r.chosen && confidence(r.chosen.score) === "high").length,
     toCheck: fresh.filter((r) => r.chosen && confidence(r.chosen.score) !== "high").length,
-    duplicates: p.rows.length - fresh.length,
+    duplicates: all.length - fresh.length,
   };
 }

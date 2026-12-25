@@ -8,20 +8,30 @@ import {
   SOURCES, FIELDS, readStatement, normaliseLines,
   type SourceId, type Mapping, type ParsedStatement, type StatementLine, type Skipped,
 } from "@/lib/statements";
-import { allocate, confidence, type OpenInvoice, type Candidate } from "@/lib/reconcile";
-import { prepareMatches, applyMatches, type Prepared } from "@/lib/db/reconcile";
+import { allocate, confidence, shortfall, type OpenInvoice, type Candidate, type ShortMode } from "@/lib/reconcile";
+import { prepareMatches, applyMatches, type ApplyItem, type Prepared } from "@/lib/db/reconcile";
+import { FREE_MATCHES } from "@/lib/plans";
+import type { Result } from "@/lib/result";
 import { closeInboxItem, newInboxAddress } from "@/lib/db/inbox";
 
 export type InboxItem = {
   id: string; received_at: string; filename: string | null; source: string | null; status: string;
   line_count: number | null; match_count: number | null; error: string | null;
 };
+type ApplyResult = { created: number; duplicates: number; errors: string[] };
+/** The public demo runs this same screen on example data, kept in the browser. */
+export type DemoMode = {
+  file: { name: string; text: string };
+  prepare: (lines: StatementLine[], source: string) => Promise<Result<Prepared>>;
+  apply: (source: string, items: ApplyItem[]) => Promise<Result<ApplyResult>>;
+  onDone: () => void;
+};
 type InboxStatement = { id: string; filename: string; source: string; lines: StatementLine[] };
 
 type Row = {
   line: StatementLine; candidates: Candidate[]; duplicate: boolean;
   invoiceId: string; amount: string; fee: string; home: string; estimated: boolean; note: string | null;
-  checked: boolean; score: number;
+  checked: boolean; score: number; shortMode: ShortMode;
 };
 
 /** First view of a statement line: the suggested invoice (if any) and its amounts. */
@@ -35,12 +45,28 @@ function makeRow(r: Prepared["rows"][number], p: Prepared): Row {
     estimated: a?.estimated ?? false, note: a?.note ?? null,
     // Only clear, undisputed, not-yet-imported matches start ticked.
     checked: !!r.chosen && confidence(r.chosen.score) === "high" && !r.duplicate && !inv?.disputed,
+    shortMode: "fee",
   };
 }
 
-export function ReconcileView({ homeCurrency, openCount, inbox = null, address = null, items = [], inboxMissing = false }: {
+/** Rows for a freshly matched statement. A Free account starts with no more ticked than it can record. */
+function makeRows(p: Prepared, freeLeft: number | null): Row[] {
+  let room = freeLeft ?? Infinity;
+  return p.rows.map((x) => {
+    const row = makeRow(x, p);
+    if (!row.checked) return row;
+    if (room <= 0) return { ...row, checked: false };
+    room--;
+    return row;
+  });
+}
+
+export function ReconcileView({ homeCurrency, openCount, inbox = null, address = null, items = [], inboxMissing = false, freeLeft = null, demo }: {
   homeCurrency: string; openCount: number;
   inbox?: InboxStatement | null; address?: string | null; items?: InboxItem[]; inboxMissing?: boolean;
+  /** Matched payments a Free account can still record; null on Pro. */
+  freeLeft?: number | null;
+  demo?: DemoMode;
 }) {
   const router = useRouter();
   const [source, setSource] = useState<SourceId>("auto");
@@ -64,11 +90,18 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
     let live = true;
     setFileName(inbox.filename); setBusy(true);
     prepareMatches(inbox.lines, inbox.source)
-      .then((r) => { if (!live) return; const p = unwrap(r); setPrep(p); setRows(p.rows.map((x) => makeRow(x, p))); })
+      .then((r) => { if (!live) return; const p = unwrap(r); setPrep(p); setRows(makeRows(p, null)); })
       .catch((e) => live && setErr(e?.message || "Couldn't load that statement."))
       .finally(() => live && setBusy(false));
     return () => { live = false; };
   }, [inbox]);
+
+  // The demo opens with its example statement already chosen.
+  useEffect(() => {
+    if (!demo) return;
+    loadText(demo.file.name, demo.file.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const invById = useMemo(() => new Map((prep?.invoices ?? []).map((i) => [i.id, i])), [prep]);
   const home = prep?.home || homeCurrency;
@@ -82,9 +115,13 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
     reset();
     if (!f) return;
     if (f.size > 8 * 1024 * 1024) { setErr("That file is over 8 MB. Export a shorter date range."); return; }
-    const parsed = readStatement(await f.text(), source, homeCurrency);
+    loadText(f.name, await f.text());
+  }
+
+  function loadText(name: string, text: string) {
+    const parsed = readStatement(text, source, homeCurrency);
     if (!parsed) { setErr("Couldn't read any rows. Make sure it's a CSV export, not a PDF."); return; }
-    setFileName(f.name); setSt(parsed); setMapping(parsed.mapping);
+    setFileName(name); setSt(parsed); setMapping(parsed.mapping);
     setAmountIsNet(parsed.amountIsNet); setCurrency(parsed.defaultCurrency);
     const missing = parsed.mapping.date === undefined || (parsed.mapping.amount === undefined && parsed.mapping.money_in === undefined);
     setShowCols(missing || parsed.source === "bank");
@@ -99,9 +136,9 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
       const { lines, skipped } = normaliseLines(st, mapping, { amountIsNet, currency, homeCurrency, dateOrder });
       setSkipped(skipped);
       if (lines.length === 0) { setErr("No incoming payments found in this file. Check the columns below."); setShowCols(true); return; }
-      const p = unwrap(await prepareMatches(lines, st.source));
+      const p = unwrap(await (demo?.prepare ?? prepareMatches)(lines, st.source));
       setPrep(p);
-      setRows(p.rows.map((r) => makeRow(r, p)));
+      setRows(makeRows(p, freeLeft));
     } catch (e: any) { setErr(e?.message || "Couldn't read that statement."); }
     finally { setBusy(false); }
   }
@@ -111,15 +148,28 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
       if (i !== idx) return r;
       const inv = invById.get(invoiceId);
       if (!inv) return { ...r, invoiceId: "", amount: "", fee: "", home: "", checked: false, note: null, score: 0 };
-      const a = allocate(r.line, inv, home, crossRate);
+      const a = allocate(r.line, inv, home, crossRate, "fee");
       const c = r.candidates.find((x) => x.invoiceId === invoiceId);
       return { ...r, invoiceId, amount: a.amount.toFixed(2), fee: a.fee.toFixed(2), home: a.home.toFixed(2),
-        estimated: a.estimated, note: a.note, checked: true, score: c?.score ?? 0 };
+        estimated: a.estimated, note: a.note, checked: true, score: c?.score ?? 0, shortMode: "fee" };
+    }));
+  }
+  /** A small shortfall: write it off as a transfer fee, or keep it owing. */
+  function chooseShort(idx: number, mode: ShortMode) {
+    setRows((rs) => rs.map((r, i) => {
+      const inv = i === idx ? invById.get(r.invoiceId) : null;
+      if (!inv) return r;
+      const a = allocate(r.line, inv, home, crossRate, mode);
+      return { ...r, amount: a.amount.toFixed(2), fee: a.fee.toFixed(2), home: a.home.toFixed(2), estimated: a.estimated, note: a.note, shortMode: mode, checked: true };
     }));
   }
   const edit = (idx: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
 
   const ticked = rows.filter((r) => r.checked && r.invoiceId && !r.duplicate);
+  const overFree = freeLeft !== null && ticked.length > freeLeft;
+  // What this statement shows, for the summary a Free account sees.
+  const matched = rows.filter((r) => r.invoiceId && !r.duplicate);
+  const sumOf = (list: Row[], k: "fee" | "home") => list.reduce((s, r) => s + (parseFloat(r[k]) || 0), 0);
   const counts = {
     high: rows.filter((r) => r.invoiceId && confidence(r.score) === "high" && !r.duplicate).length,
     check: rows.filter((r) => r.invoiceId && confidence(r.score) !== "high" && !r.duplicate).length,
@@ -137,17 +187,17 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
       const inv = invById.get(id);
       if (inv && sum > inv.balance + 0.01) { setErr(`${inv.number}: the ticked payments add up to more than the ${money(inv.balance, inv.currency)} still owed.`); return; }
     }
-    if (!confirm(`Record ${ticked.length} payment${ticked.length === 1 ? "" : "s"}?`)) return;
+    if (!demo && !confirm(`Record ${ticked.length} payment${ticked.length === 1 ? "" : "s"}?`)) return;
     setBusy(true); setErr(null);
     try {
-      const res = unwrap(await applyMatches(recSource, ticked.map((r) => ({
+      const res = unwrap(await (demo?.apply ?? applyMatches)(recSource, ticked.map((r) => ({
         invoiceId: r.invoiceId, amount: parseFloat(r.amount) || 0, fee: parseFloat(r.fee) || 0,
         home: parseFloat(r.home) || 0, estimated: r.estimated, date: r.line.date,
         sourceRef: r.line.sourceRef, payer: r.line.payer, reference: r.line.reference,
       }))));
       setDone(res);
       if (inbox && res.created > 0) await closeInboxItem(inbox.id, "applied");
-      router.refresh();
+      if (!demo) router.refresh();
     } catch (e: any) { setErr(e?.message || "Couldn't record the payments."); }
     finally { setBusy(false); }
   }
@@ -157,8 +207,8 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
   return (
     <>
       <style>{css}</style>
-      <div className="ink-topbar"><div className="ink-tb-title">Match payments</div></div>
-      <div className="ink-page rc-wrap">
+      {!demo && <div className="ink-topbar"><div className="ink-tb-title">Match payments</div></div>}
+      <div className={demo ? "rc-wrap" : "ink-page rc-wrap"}>
         {done ? (
           <div className="rc-card rc-done">
             <h3>{done.created} payment{done.created === 1 ? "" : "s"} recorded</h3>
@@ -167,9 +217,21 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
               {done.duplicates > 0 && ` ${done.duplicates} line${done.duplicates === 1 ? " was" : "s were"} already imported and skipped.`}
             </p>
             {done.errors.length > 0 && <ul className="rc-errs">{done.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+            {freeLeft !== null && (
+              <div className="rc-free">
+                <strong>That&apos;s what Pro does with every statement.</strong>{" "}
+                {freeLeft > 0
+                  ? `You can record ${freeLeft} more matched payment${freeLeft === 1 ? "" : "s"} on the free plan.`
+                  : "You've used your free matched payments."}{" "}
+                Pro has no limit, and adds statements by email, the cost of each payment provider and the Tax pack.
+              </div>
+            )}
             <div className="rc-actions">
-              <a className="ink-btn ink-btn-primary" href="/app/invoices">View invoices</a>
-              <button className="ink-btn ink-btn-ghost" onClick={reset}>Match another statement</button>
+              {demo
+                ? <button className="ink-btn ink-btn-primary" onClick={demo.onDone}>See what changed</button>
+                : <a className={"ink-btn " + (freeLeft === null ? "ink-btn-primary" : "ink-btn-ghost")} href="/app/invoices">View invoices</a>}
+              {freeLeft !== null && <a className="ink-btn ink-btn-primary" href="/app/upgrade">Upgrade to Pro</a>}
+              {!demo && <button className="ink-btn ink-btn-ghost" onClick={reset}>Match another statement</button>}
             </div>
           </div>
         ) : inbox && !prep ? (
@@ -181,6 +243,14 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
           </div>
         ) : !prep ? (
           <>
+          {freeLeft !== null && (
+            <div className="rc-free">
+              <strong>{freeLeft > 0 ? "Try it on your own statement, free." : "Check any statement, free."}</strong>{" "}
+              {freeLeft > 0
+                ? <>Check as many statements as you like, and record up to {FREE_MATCHES} matched payments ({freeLeft} left). After that, recording them is part of <a href="/app/upgrade">Pro</a>.</>
+                : <>You&apos;ve used your {FREE_MATCHES} free matched payments. You can still see the matches; recording them is part of <a href="/app/upgrade">Pro</a>.</>}
+            </div>
+          )}
           {inboxMissing && <div className="rc-note">That forwarded statement has already been recorded or dismissed.</div>}
           <div className="rc-card">
             <h2 className="rc-h">Upload a statement</h2>
@@ -257,8 +327,15 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
           </>
         ) : (
           <>
+            {freeLeft !== null && matched.length > 0 && (
+              <div className="rc-free">
+                <strong>{matched.length} invoice{matched.length === 1 ? "" : "s"} matched on this statement.</strong>{" "}
+                Together, {money(sumOf(matched, "home"), home)} landed and {money(sumOf(matched, "fee"), home)} went on fees.{" "}
+                {freeLeft >= matched.length ? "You can record them all free." : <>{freeLeft > 0 ? `You can record ${freeLeft} of them free, or all of them on ` : "Recording them is part of "}<a href="/app/upgrade">Pro</a>.</>}
+              </div>
+            )}
             <div className="rc-summary">
-              <div><b>{rows.length}</b> incoming payment{rows.length === 1 ? "" : "s"} in {fileName}</div>
+              <div><b>{rows.filter((r) => !r.line.split || r.line.split.part === 1).length}</b> incoming payments in {fileName}</div>
               <div className="ok"><b>{counts.high}</b> clear match{counts.high === 1 ? "" : "es"}</div>
               <div className="mid"><b>{counts.check}</b> to check</div>
               <div><b>{counts.none}</b> not matched</div>
@@ -276,13 +353,14 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
                     const conf = r.invoiceId ? confidence(r.score) : "none";
                     const reasons = r.candidates.find((c) => c.invoiceId === r.invoiceId)?.reasons ?? [];
                     return (
-                      <tr key={r.line.key} className={r.duplicate ? "dup" : ""}>
+                      <tr key={r.line.key} className={(r.duplicate ? "dup" : "") + (r.invoiceId ? "" : " bare")}>
                         <td><input type="checkbox" checked={r.checked} disabled={!r.invoiceId || r.duplicate}
                           onChange={(e) => edit(idx, { checked: e.target.checked })} aria-label="Record this payment" /></td>
                         <td className="mono">{r.line.date || "—"}</td>
                         <td className="from">
                           <div>{r.line.payer || r.line.text.split(" · ")[0]}</div>
                           {r.line.payer && <small>{r.line.text}</small>}
+                          {r.line.split && <span className="tag">Part {r.line.split.part} of {r.line.split.of} · one payment of {money(r.line.split.total, r.line.currency)}</span>}
                           {r.duplicate && <span className="tag">Already imported</span>}
                         </td>
                         <td className="r mono">
@@ -290,7 +368,7 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
                           {r.line.fee > 0 && <small>fee {money(r.line.fee, r.line.currency)}</small>}
                         </td>
                         <td className="inv">
-                          <select value={r.invoiceId} disabled={r.duplicate} onChange={(e) => chooseInvoice(idx, e.target.value)}>
+                          <select aria-label="Invoice" value={r.invoiceId} disabled={r.duplicate} onChange={(e) => chooseInvoice(idx, e.target.value)}>
                             <option value="">— Not an invoice payment —</option>
                             {r.candidates.length > 0 && (
                               <optgroup label="Suggested">
@@ -308,14 +386,21 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
                             </div>
                           )}
                           {inv?.disputed && <div className="conf check">Invoice is marked disputed</div>}
+                          {inv && !r.duplicate && shortfall(r.line, inv) > 0 && (
+                            <div className="rc-short" role="group" aria-label={`${inv.number} is ${money(shortfall(r.line, inv), inv.currency)} short`}>
+                              <span>{money(shortfall(r.line, inv), inv.currency)} short. What is it?</span>
+                              <button type="button" aria-pressed={r.shortMode === "fee"} onClick={() => chooseShort(idx, "fee")}>A transfer fee</button>
+                              <button type="button" aria-pressed={r.shortMode === "owed"} onClick={() => chooseShort(idx, "owed")}>Still owed</button>
+                            </div>
+                          )}
                         </td>
-                        <td className="r">
-                          {r.invoiceId && <><input className="num" value={r.amount} onChange={(e) => edit(idx, { amount: e.target.value })} /><small>{inv?.currency}</small></>}
+                        <td className="r val" data-label="Credit">
+                          {r.invoiceId && <><input className="num" aria-label="Credit to invoice" value={r.amount} onChange={(e) => edit(idx, { amount: e.target.value })} /><small>{inv?.currency}</small></>}
                         </td>
-                        <td className="r">{r.invoiceId && <input className="num" value={r.fee} onChange={(e) => edit(idx, { fee: e.target.value })} />}</td>
-                        <td className="r">
+                        <td className="r val" data-label={`Fees (${home})`}>{r.invoiceId && <input className="num" aria-label={`Fees in ${home}`} value={r.fee} onChange={(e) => edit(idx, { fee: e.target.value })} />}</td>
+                        <td className="r val" data-label={`Landed (${home})`}>
                           {r.invoiceId && <>
-                            <input className="num" value={r.home} onChange={(e) => edit(idx, { home: e.target.value, estimated: false })} />
+                            <input className="num" aria-label={`Landed in ${home}`} value={r.home} onChange={(e) => edit(idx, { home: e.target.value, estimated: false })} />
                             {r.estimated && <small className="est">estimate</small>}
                           </>}
                           {r.note && <small className="note">{r.note}</small>}
@@ -341,11 +426,15 @@ export function ReconcileView({ homeCurrency, openCount, inbox = null, address =
               </span>
               <div className="rc-actions">
                 <button className="ink-btn ink-btn-ghost" onClick={reset} disabled={busy}>Start over</button>
-                <button className="ink-btn ink-btn-primary" onClick={record} disabled={busy || ticked.length === 0}>
+                <button className="ink-btn ink-btn-primary" onClick={record} disabled={busy || ticked.length === 0 || overFree}>
                   {busy ? "Recording..." : `Record ${ticked.length} payment${ticked.length === 1 ? "" : "s"}`}
                 </button>
               </div>
             </div>
+            {overFree && <p className="ink-err">
+              {freeLeft === 0 ? "You've used your free matched payments." : `The free plan can record ${freeLeft} more. Untick ${ticked.length - freeLeft!} to continue.`}{" "}
+              <a href="/app/upgrade" style={{ color: "var(--electric)" }}>Upgrade to record them all</a>
+            </p>}
             {err && <p className="ink-err">{err}</p>}
           </>
         )}
@@ -404,6 +493,13 @@ function ForwardBox({ address, items }: { address: string; items: InboxItem[] })
 }
 
 const css = `
+.rc-free { padding: 13px 16px; border-radius: 12px; background: rgba(79,255,176,0.06); border: 1px solid rgba(79,255,176,0.25); color: var(--muted2); font-size: 13px; line-height: 1.6; margin-bottom: 14px; max-width: 900px; }
+.rc-free strong { color: var(--text); } .rc-free a { color: var(--electric); }
+.rc-done .rc-free { margin: 18px 0 0; }
+.rc-short { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; font-size: 11.5px; color: var(--gold); }
+.rc-short span { width: 100%; }
+.rc-short button { background: var(--ink3); border: 1px solid var(--border2); color: var(--muted2); border-radius: 7px; padding: 6px 10px; font: inherit; font-family: 'Syne', sans-serif; cursor: pointer; }
+.rc-short button[aria-pressed=true] { border-color: var(--electric); color: var(--electric); background: rgba(79,255,176,0.08); }
 .rc-note { padding: 10px 14px; border-radius: 10px; background: rgba(255,201,64,0.08); border: 1px solid rgba(255,201,64,0.25); color: var(--gold); font-size: 13px; margin-bottom: 14px; }
 .rc-fwd { margin-top: 18px; }
 .rc-addr { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
@@ -481,5 +577,22 @@ const css = `
 @media (max-width: 760px) {
   .ink-page { padding: 20px 16px; }
   .rc-grid, .rc-opts, .rc-map { grid-template-columns: 1fr; }
+  /* Each payment becomes a card: who paid and how much, then the invoice, then the amounts. */
+  .rc-tbl-wrap { background: none; border: 0; overflow: visible; }
+  .rc-tbl, .rc-tbl tbody { display: block; } .rc-tbl thead { display: none; }
+  .rc-tbl tr { display: grid; grid-template-columns: 26px repeat(3, minmax(0, 1fr)); gap: 4px 10px; background: var(--ink2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .rc-tbl td { padding: 0; border: 0; }
+  .rc-tbl td:nth-child(1) { grid-area: 1 / 1 / 3 / 2; }
+  .rc-tbl td.from { grid-area: 1 / 2 / 2 / 4; max-width: none; font-size: 14px; }
+  .rc-tbl td:nth-child(4) { grid-area: 1 / 4 / 2 / 5; }
+  .rc-tbl td:nth-child(2) { grid-area: 2 / 2 / 3 / 5; color: var(--muted2); font-size: 11.5px; }
+  .rc-tbl td.inv { grid-area: 3 / 1 / 4 / 5; min-width: 0; margin-top: 8px; }
+  .rc-tbl .conf { font-size: 12px; } .rc-tbl .conf span { color: var(--muted2); }
+  .rc-tbl td.val { grid-row: 4; text-align: left; margin-top: 10px; min-width: 0; }
+  .rc-tbl td.val:nth-child(6) { grid-column: 1 / 3; } .rc-tbl td.val:nth-child(7) { grid-column: 3; } .rc-tbl td.val:nth-child(8) { grid-column: 4; }
+  .rc-tbl td.val::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted2); margin-bottom: 4px; white-space: nowrap; }
+  .rc-tbl tr.bare td.val { display: none; }
+  .rc-tbl .num { width: 100%; } .rc-tbl .note { margin: 4px 0 0; max-width: none; }
+  .rc-short button { padding: 10px 14px; font-size: 13px; } .rc-short { font-size: 12.5px; }
 }
 `;

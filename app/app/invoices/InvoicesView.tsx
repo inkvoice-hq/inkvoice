@@ -10,6 +10,8 @@ import { createInvoice_, updateInvoice, deleteInvoice, markInvoicePaid, setDispu
 import { sendInvoiceEmail } from "@/lib/email/invoice";
 import { money, round2, todayISO, addDaysISO, displayStatus, balanceDue, curOf, CURRENCY_SYMBOLS } from "@/lib/format";
 
+import { waLink, waMessage, waNumber } from "@/lib/whatsapp";
+
 type TenantLite = {
   name: string | null; logo_url: string | null; email: string | null; address: string | null; phone: string | null;
   currency: string | null; payment_terms: number | null; default_tax_rate: number | null;
@@ -173,6 +175,15 @@ export function InvoicesView({
     } catch {
       prompt("Copy this client link:", url);
     }
+  }
+
+  function whatsAppUrl(inv: Invoice): string {
+    const client = clients.find((c) => c.id === inv.client_id);
+    const origin = typeof window === "undefined" ? "https://zarbill.com" : window.location.origin;
+    return waLink(waNumber(client?.phone, homeCur), waMessage({
+      contact: client?.contact, business: tenant?.name, url: origin + "/i/" + inv.public_token,
+      currency: curOf(inv, homeCur), invoice: inv,
+    }));
   }
 
   async function openPayments(inv: Invoice) {
@@ -348,6 +359,12 @@ export function InvoicesView({
                               <button className="ink-act" title="Copy client link" onClick={() => onCopyLink(inv)}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                               </button>
+                            )}
+                            {inv.status !== "draft" && inv.public_token && (
+                              <a className="ink-act" title="Send on WhatsApp" aria-label={"Send invoice " + inv.number + " on WhatsApp"} href="https://wa.me/" target="_blank" rel="noopener noreferrer"
+                                onClick={(e) => { e.currentTarget.href = whatsAppUrl(inv); }}>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5"/></svg>
+                              </a>
                             )}
                             <button className="ink-act" title="Preview" onClick={() => setPreviewId(inv.id)}>
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -771,9 +788,10 @@ export const invoiceCss = `
 .ink-card { background: var(--ink2); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
 .ink-tbl-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; padding: 11px 20px; font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); background: var(--ink3); border-bottom: 1px solid var(--border); white-space: nowrap; }
-td { padding: 14px 20px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+th { text-align: left; padding: 11px 12px; font-family: 'JetBrains Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); background: var(--ink3); border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 14px 12px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.03); }
 tr:last-child td { border-bottom: none; }
+th:first-child, td:first-child { padding-left: 20px; }
 tbody tr:hover td { background: rgba(255,255,255,0.02); }
 .ink-muted { color: var(--muted2); }
 .ink-mono { font-family: 'JetBrains Mono', monospace; }
@@ -816,7 +834,7 @@ a.ink-btn { text-decoration: none; }
 .ink-pay-note { font-size: 12px; color: var(--muted2); line-height: 1.6; background: var(--ink3); border-radius: 8px; padding: 10px 12px; margin: 0 0 14px; }
 .ink-track { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--muted); white-space: nowrap; }
 .ink-track .v { color: var(--electric2); }
-.ink-acts { display: flex; gap: 2px; }
+.ink-acts { display: flex; gap: 0; }
 .ink-act { background: none; border: none; cursor: pointer; padding: 6px; border-radius: 6px; color: var(--muted); transition: all 0.15s; }
 .ink-act:hover { background: rgba(255,255,255,0.06); color: var(--text); }
 .ink-act-del:hover { background: rgba(255,107,107,0.12); color: var(--electric3); }

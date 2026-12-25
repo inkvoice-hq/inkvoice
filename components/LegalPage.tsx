@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export function LegalPage({ title, updated, children }: {
-  title: string; updated: string; children: React.ReactNode;
+  title: string; updated?: string; children: React.ReactNode;
 }) {
   return (
     <>
@@ -16,12 +16,15 @@ export function LegalPage({ title, updated, children }: {
         </header>
         <main className="lg-main">
           <h1>{title}</h1>
-          <p className="lg-updated">Last updated: {updated}</p>
+          {updated ? <p className="lg-updated">Last updated: {updated}</p> : <div style={{ height: 28 }} />}
           {children}
         </main>
         <footer className="lg-footer">
           <nav>
             <Link href="/">Home</Link>
+            <Link href="/demo">Live demo</Link>
+            <Link href="/about">About</Link>
+            <Link href="/security">Security</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/refund-policy">Refunds</Link>
@@ -49,7 +52,8 @@ a { color:inherit; text-decoration:none; }
 .lg-main h2 { font-size:17px; font-weight:700; margin:38px 0 12px; letter-spacing:-0.2px; }
 .lg-main p, .lg-main li { color:var(--muted); font-size:14.5px; line-height:1.85; }
 .lg-main p { margin:0 0 14px; }
-.lg-main ul { padding-left:20px; margin:0 0 14px; }
+.lg-main ul, .lg-main ol { padding-left:20px; margin:0 0 14px; }
+.lg-main ul { list-style:disc; } .lg-main ol { list-style:decimal; }
 .lg-main li { margin-bottom:7px; }
 .lg-main strong { color:var(--text); font-weight:600; }
 .lg-main a { color:var(--green); }
