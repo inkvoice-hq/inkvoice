@@ -7,7 +7,7 @@ export default function About() {
   return (
     <LegalPage title="About Zarbill">
       <p>
-        I build Zarbill in Cape Town. I&apos;m a business intelligence engineer. Part of my day job is
+        I built Zarbill in Cape Town. I&apos;m a business intelligence engineer. Part of my day job is
         building financial reconciliations: taking what was owed, taking what arrived, and explaining
         every difference between the two.
       </p>

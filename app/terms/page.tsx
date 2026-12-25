@@ -56,7 +56,7 @@ export default function Terms() {
         the database level. See our <a href="/privacy">Privacy Policy</a> for detail.
       </p>
       <p>
-        <strong>You can take your data with you at any time.</strong> From Import &amp; export
+        <strong>You can take your data with you at any time.</strong>{" "}From Import &amp; export
         or your Account page, one click downloads everything in a single file: your clients,
         invoices and every line item, quotes, payments (including fees and amounts received),
         outstanding balances, saved services and business details. The download contains

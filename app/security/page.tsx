@@ -51,7 +51,7 @@ export default function Security() {
 
       <h2>Found a problem?</h2>
       <p>
-        If you think you&apos;ve found a security issue, email <a href="mailto:support@zarbill.com">support@zarbill.com</a> with
+        If you think you&apos;ve found a security issue, email <a href="mailto:support@zarbill.com">support@zarbill.com</a>{" "}with
         &ldquo;Security&rdquo; in the subject line. Please give us a chance to fix it before sharing it publicly.
       </p>
     </LegalPage>

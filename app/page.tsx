@@ -208,7 +208,7 @@ export default async function Landing() {
           <div>
             <h2 className="lp-h2">Who you&apos;re trusting with your numbers</h2>
             <p>
-              I build Zarbill in Cape Town. I&apos;m a business intelligence engineer, and part of my day job
+              I built Zarbill in Cape Town. I&apos;m a business intelligence engineer, and part of my day job
               is building financial reconciliations: checking that the money that arrived matches the money that was
               owed. Zarbill does the same job for people who work for themselves.
             </p>
