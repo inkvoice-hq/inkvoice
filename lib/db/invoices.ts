@@ -247,7 +247,23 @@ async function setDisputedImpl(id: string, disputed: boolean, note: string): Pro
   if (error) throw new Error(error.message);
 }
 
+/**
+ * The user says they sent this invoice themselves (e.g. on WhatsApp). Counts it
+ * as sent, and cancels any scheduled email so the client doesn't get it twice.
+ */
+async function markInvoiceSentImpl(id: string): Promise<void> {
+  const { tenantId } = await requireTenant();
+  const supabase = await createClient();
+  const { error } = await supabase.from("invoices")
+    .update({ sent_at: new Date().toISOString(), scheduled_send_date: null })
+    .eq("tenant_id", tenantId).eq("id", id).eq("status", "unpaid").is("sent_at", null);
+  if (error) throw new Error(error.message);
+}
+
 // ---- Actions called from the browser (errors returned, not thrown) ----
+export async function markInvoiceSent(id: string): Promise<Result<void>> {
+  return attempt(() => markInvoiceSentImpl(id));
+}
 export async function setDisputed(id: string, disputed: boolean, note: string): Promise<Result<void>> {
   return attempt(() => setDisputedImpl(id, disputed, note));
 }

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Invoice, InvoiceItem, Client, Product, InvoiceFormInput, Payment } from "@/lib/db/types";
 import { listPayments, recordPayment, deletePayment, updatePaymentHome } from "@/lib/db/payments";
-import { createInvoice_, updateInvoice, deleteInvoice, markInvoicePaid, setDisputed } from "@/lib/db/invoices";
+import { createInvoice_, updateInvoice, deleteInvoice, markInvoicePaid, markInvoiceSent, setDisputed } from "@/lib/db/invoices";
 import { sendInvoiceEmail } from "@/lib/email/invoice";
 import { money, round2, todayISO, addDaysISO, displayStatus, balanceDue, curOf, CURRENCY_SYMBOLS } from "@/lib/format";
 
@@ -15,7 +15,7 @@ import { waLink, waMessage, waNumber } from "@/lib/whatsapp";
 type TenantLite = {
   name: string | null; logo_url: string | null; email: string | null; address: string | null; phone: string | null;
   currency: string | null; payment_terms: number | null; default_tax_rate: number | null;
-  invoice_notes: string | null; footer_message: string | null;
+  invoice_notes: string | null; footer_message: string | null; reminders_enabled?: boolean | null;
 } | null;
 
 const STATUSES = ["draft", "unpaid", "paid"];
@@ -62,6 +62,7 @@ export function InvoicesView({
     emptyForm(suggestedNumber, tenant?.payment_terms ?? 30, tenant?.default_tax_rate ?? 0, tenant?.invoice_notes ?? "")
   );
   const [busy, setBusy] = useState(false);
+  const [askSent, setAskSent] = useState<Invoice | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const clientName = (id: string | null) => clients.find((c) => c.id === id)?.name ?? "—";
@@ -184,6 +185,25 @@ export function InvoicesView({
       contact: client?.contact, business: tenant?.name, url: origin + "/i/" + inv.public_token,
       currency: curOf(inv, homeCur), invoice: inv,
     }));
+  }
+
+  /** After WhatsApp opens: only the user knows whether they pressed send. */
+  async function confirmSent() {
+    if (!askSent) return;
+    setBusy(true);
+    try { unwrap(await markInvoiceSent(askSent.id)); setAskSent(null); router.refresh(); }
+    catch (e: any) { alert(e?.message || "Couldn't save that. Please try again."); }
+    finally { setBusy(false); }
+  }
+  function sentEffect(inv: Invoice): string {
+    const email = clients.find((c) => c.id === inv.client_id)?.email;
+    const cancel = inv.scheduled_send_date ? " The email you scheduled for " + shortDate(inv.scheduled_send_date) + " will be cancelled, so they don't get it twice." : "";
+    if (!email) return "Zarbill will count it as sent." + cancel + " There's no email address saved for this client, so Zarbill can't email them reminders.";
+    if (tenant?.reminders_enabled === false) return "Zarbill will count it as sent." + cancel + " Automatic reminders are switched off in Settings.";
+    const soon = !!inv.due_date && inv.due_date > todayISO();
+    return "Zarbill will count it as sent." + cancel + (soon
+      ? " Zarbill will email " + email + " a heads-up shortly before the due date, and reminders if it goes overdue."
+      : " Overdue reminders go to " + email + ".");
   }
 
   async function openPayments(inv: Invoice) {
@@ -362,7 +382,7 @@ export function InvoicesView({
                             )}
                             {inv.status !== "draft" && inv.public_token && (
                               <a className="ink-act" title="Send on WhatsApp" aria-label={"Send invoice " + inv.number + " on WhatsApp"} href="https://wa.me/" target="_blank" rel="noopener noreferrer"
-                                onClick={(e) => { e.currentTarget.href = whatsAppUrl(inv); }}>
+                                onClick={(e) => { e.currentTarget.href = whatsAppUrl(inv); if (inv.status === "unpaid" && !inv.sent_at) setAskSent(inv); }}>
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5"/></svg>
                               </a>
                             )}
@@ -401,6 +421,25 @@ export function InvoicesView({
           </div>
         )}
       </div>
+
+      {askSent && (
+        <div className="ink-overlay" onClick={(e) => { if (e.target === e.currentTarget && !busy) setAskSent(null); }}>
+          <div className="ink-modal" style={{ maxWidth: 460 }} role="dialog" aria-modal="true" aria-labelledby="ask-sent-title">
+            <div className="ink-modal-head">
+              <h2 id="ask-sent-title">Did you send it?</h2>
+              <button className="ink-close" aria-label="Close" onClick={() => setAskSent(null)} disabled={busy}>×</button>
+            </div>
+            <div className="ink-modal-body" style={{ fontSize: 14, lineHeight: 1.65, color: "var(--muted2)" }}>
+              <p style={{ margin: "0 0 10px", color: "var(--text)" }}>Did you send {askSent.number} to {askSent.client_id ? clientName(askSent.client_id) : "your client"} on WhatsApp?</p>
+              <p style={{ margin: 0 }}>If you say yes: {sentEffect(askSent)}</p>
+            </div>
+            <div className="ink-modal-foot">
+              <button className="ink-btn ink-btn-ghost" onClick={() => setAskSent(null)} disabled={busy}>Not yet</button>
+              <button className="ink-btn ink-btn-primary" onClick={confirmSent} disabled={busy}>{busy ? "Saving..." : "Yes, I sent it"}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modalOpen && (
         <div className="ink-overlay" onClick={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}>
